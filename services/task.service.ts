@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getSessionFromCookies } from "@/lib/auth/session";
 import { logActivity } from "@/services/activity.service";
+import { ensureCycleForMonth } from "@/services/cycle.service";
 import { createTaskSchema, type CreateTaskInput } from "@/lib/validations/task";
 import type { TaskPriority, TaskStatus, Prisma } from "@prisma/client";
 
@@ -146,6 +147,12 @@ export async function createTaskAction(
   });
   const newOrderIndex = maxTask ? (maxTask.order_index ?? 0) + 1000.0 : 1000.0;
 
+  const scheduledDateObj = new Date(parsed.data.scheduledDate);
+  const cycle = await ensureCycleForMonth(
+    scheduledDateObj.getUTCFullYear(),
+    scheduledDateObj.getUTCMonth() + 1
+  );
+
   const createdTask = await prisma.task.create({
     data: {
       task_code: taskCode,
@@ -155,9 +162,10 @@ export async function createTaskAction(
       created_by_id: session.user.id,
       priority: parsed.data.priority,
       status: "TO_DO",
-      scheduled_date: new Date(parsed.data.scheduledDate),
+      scheduled_date: scheduledDateObj,
       due_date: parsed.data.dueDate ? new Date(parsed.data.dueDate) : null,
       order_index: newOrderIndex,
+      cycle_id: cycle.id,
     },
     include: {
       assigned_to: { select: { full_name: true } },

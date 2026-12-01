@@ -42,6 +42,8 @@ export interface BoardTask {
   status: TaskStatus;
   scheduled_date: Date | string;
   order_index?: number;
+  is_carried_over?: boolean;
+  carry_over_count?: number;
   assigned_to?: {
     id: string;
     full_name: string;

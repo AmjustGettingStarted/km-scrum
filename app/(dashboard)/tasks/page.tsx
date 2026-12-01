@@ -1,27 +1,40 @@
 import { Suspense } from "react";
 import { getTasksAction } from "@/services/task.service";
 import { getUsersAction } from "@/services/user.service";
+import { getActiveCycleSummaryAction } from "@/services/cycle.service";
 import { getSessionFromCookies } from "@/lib/auth/session";
 import { TaskBoardView } from "@/components/tasks/TaskBoardView";
 import { CreateTaskModal } from "@/components/tasks/CreateTaskModal";
-import { KanbanSquare } from "lucide-react";
+import { CloseCycleModal } from "@/components/tasks/CloseCycleModal";
+import { KanbanSquare, CalendarRange } from "lucide-react";
 
 async function TaskBoardContent() {
-  const [tasks, users, session] = await Promise.all([
+  const [tasks, users, session, cycleSummary] = await Promise.all([
     getTasksAction().catch(() => []),
     getUsersAction().catch(() => []),
     getSessionFromCookies(),
+    getActiveCycleSummaryAction().catch(() => null),
   ]);
 
   const developers = users.filter((u) => u.role === "DEVELOPER" && u.is_active);
+  const canManageCycle =
+    session?.user.role === "MANAGER" || session?.user.role === "SCRUM_MASTER";
 
   return (
     <>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
-          <div className="inline-flex items-center gap-1.5 text-xs text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-tags mb-1.5 font-medium">
-            <KanbanSquare className="w-3.5 h-3.5" />
-            6-Status Task Board
+          <div className="flex flex-wrap items-center gap-2 mb-1.5">
+            <div className="inline-flex items-center gap-1.5 text-xs text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-tags font-medium">
+              <KanbanSquare className="w-3.5 h-3.5" />
+              6-Status Task Board
+            </div>
+            {cycleSummary && (
+              <div className="inline-flex items-center gap-1.5 text-xs text-indigo-700 bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 rounded-tags font-medium">
+                <CalendarRange className="w-3.5 h-3.5" />
+                Cycle: {cycleSummary.cycle.name} &bull; {cycleSummary.cycle.working_days} Working Days (6d/wk)
+              </div>
+            )}
           </div>
           <h1 className="text-2xl font-medium tracking-tight text-charcoal">Workspace Tasks</h1>
           <p className="text-sm text-steel mt-0.5">
@@ -31,11 +44,19 @@ async function TaskBoardContent() {
           </p>
         </div>
 
-        <CreateTaskModal
-          developers={developers}
-          userRole={session?.user.role}
-          currentUserId={session?.user.id}
-        />
+        <div className="flex items-center gap-2">
+          {canManageCycle && cycleSummary && (
+            <CloseCycleModal
+              cycle={cycleSummary.cycle}
+              counts={cycleSummary.counts}
+            />
+          )}
+          <CreateTaskModal
+            developers={developers}
+            userRole={session?.user.role}
+            currentUserId={session?.user.id}
+          />
+        </div>
       </div>
 
       <TaskBoardView

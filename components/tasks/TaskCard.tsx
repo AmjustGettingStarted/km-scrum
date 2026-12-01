@@ -14,6 +14,8 @@ interface TaskCardProps {
     priority: TaskPriority;
     status: TaskStatus;
     scheduled_date: Date | string;
+    is_carried_over?: boolean;
+    carry_over_count?: number;
     assigned_to?: {
       id: string;
       full_name: string;
@@ -45,9 +47,20 @@ export function TaskCard({ task, onOpenStatusModal, dragHandle }: TaskCardProps)
             {task.task_code}
           </Link>
         </div>
-        <Badge variant={priorityVariant} className="text-[10px] px-2 py-0 shrink-0">
-          {task.priority}
-        </Badge>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {task.is_carried_over && (
+            <Badge
+              variant="warning"
+              className="text-[10px] px-1.5 py-0"
+              title="Carried over from previous monthly cycle"
+            >
+              Carry Over{task.carry_over_count && task.carry_over_count > 1 ? ` ×${task.carry_over_count}` : ""}
+            </Badge>
+          )}
+          <Badge variant={priorityVariant} className="text-[10px] px-2 py-0 shrink-0">
+            {task.priority}
+          </Badge>
+        </div>
       </div>
 
       <Link href={`/tasks/${task.id}`} className="block">
