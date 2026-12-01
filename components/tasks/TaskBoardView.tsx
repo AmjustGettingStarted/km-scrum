@@ -3,12 +3,14 @@
 import { useState } from "react";
 import {
   DndContext,
-  closestCorners,
+  rectIntersection,
+  pointerWithin,
   KeyboardSensor,
   PointerSensor,
   useSensor,
   useSensors,
   DragOverlay,
+  type CollisionDetection,
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
@@ -21,14 +23,16 @@ import { useDroppable } from "@dnd-kit/core";
 import { DraggableTaskCard } from "@/components/tasks/DraggableTaskCard";
 import { TaskCard } from "@/components/tasks/TaskCard";
 import { StatusChangeModal } from "@/components/tasks/StatusChangeModal";
+import { ExportCsvModal } from "@/components/tasks/ExportCsvModal";
+import { TaskFilterModal } from "@/components/tasks/TaskFilterModal";
 import { reorderTaskAction } from "@/services/task.service";
 import type { TaskPriority, TaskStatus } from "@prisma/client";
 
 const COLUMNS: { key: TaskStatus; label: string; accentColor: string }[] = [
   { key: "TO_DO", label: "To Do", accentColor: "bg-steel" },
-  { key: "COMPLETED", label: "Completed", accentColor: "bg-emerald-600" },
-  { key: "IN_PROGRESS", label: "In Progress", accentColor: "bg-electric-blue" },
   { key: "PENDING", label: "Pending", accentColor: "bg-amber-500" },
+  { key: "IN_PROGRESS", label: "In Progress", accentColor: "bg-electric-blue" },
+  { key: "COMPLETED", label: "Completed", accentColor: "bg-emerald-600" },
   { key: "TESTING", label: "Testing", accentColor: "bg-purple-600" },
   { key: "RELEASED", label: "Released", accentColor: "bg-indigo-600" },
 ];
@@ -42,6 +46,17 @@ export interface BoardTask {
   status: TaskStatus;
   scheduled_date: Date | string;
   order_index?: number;
+  is_carried_over?: boolean;
+  carry_over_count?: number;
+  project?: {
+    id: string;
+    code: string;
+    name: string;
+    color: string;
+  } | null;
+  _count?: {
+    attachments: number;
+  };
   assigned_to?: {
     id: string;
     full_name: string;
@@ -51,6 +66,9 @@ export interface BoardTask {
 interface TaskBoardViewProps {
   tasks: BoardTask[];
   userRole?: "MANAGER" | "SCRUM_MASTER" | "DEVELOPER";
+  developers?: { id: string; full_name: string }[];
+  projects?: { id: string; code: string; name: string; color: string }[];
+  initialProjectId?: string;
 }
 
 function DroppableColumn({
@@ -58,20 +76,28 @@ function DroppableColumn({
   tasks,
   onOpenStatusModal,
   isDragDisabled,
+  developers,
+  canReassign,
 }: {
   column: typeof COLUMNS[0];
   tasks: BoardTask[];
   onOpenStatusModal: (task: BoardTask) => void;
   isDragDisabled: boolean;
+  developers: { id: string; full_name: string }[];
+  canReassign: boolean;
 }) {
-  const { setNodeRef } = useDroppable({
+  const { setNodeRef, isOver } = useDroppable({
     id: column.key,
   });
 
   return (
     <div
       ref={setNodeRef}
-      className="w-72 shrink-0 flex flex-col rounded-cards bg-paper-mist/50 border border-ash p-3 select-none"
+      className={`w-72 shrink-0 flex flex-col rounded-cards border p-3 select-none transition-colors ${
+        isOver
+          ? "bg-blue-50/40 border-electric-blue/60"
+          : "bg-paper-mist/50 border-ash"
+      }`}
     >
       {/* Column Header */}
       <div className="flex items-center justify-between px-1.5 pb-3">
@@ -103,6 +129,8 @@ function DroppableColumn({
                 task={task}
                 onOpenStatusModal={onOpenStatusModal}
                 isDragDisabled={isDragDisabled}
+                developers={developers}
+                canReassign={canReassign}
               />
             ))
           )}
@@ -112,15 +140,79 @@ function DroppableColumn({
   );
 }
 
-export function TaskBoardView({ tasks, userRole = "DEVELOPER" }: TaskBoardViewProps) {
+export function TaskBoardView({
+  tasks,
+  userRole = "DEVELOPER",
+  developers = [],
+  projects = [],
+  initialProjectId = "ALL",
+}: TaskBoardViewProps) {
+  const canReassign = userRole === "MANAGER" || userRole === "SCRUM_MASTER";
+  const todayStr = new Date().toISOString().split("T")[0];
+  const [fromDate, setFromDate] = useState<string>(todayStr);
+  const [toDate, setToDate] = useState<string>(todayStr);
+  const [selectedStatuses, setSelectedStatuses] = useState<TaskStatus[]>([]);
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>("ALL");
+  const [selectedProjectId, setSelectedProjectId] = useState<string>(initialProjectId || "ALL");
   const [activeTaskForModal, setActiveTaskForModal] = useState<BoardTask | null>(null);
   const [targetStatusPreselected, setTargetStatusPreselected] = useState<TaskStatus | undefined>(undefined);
   const [activeDragItem, setActiveDragItem] = useState<BoardTask | null>(null);
 
+  const filteredTasks = tasks.filter((t) => {
+    const taskDateStr = new Date(t.scheduled_date).toISOString().split("T")[0];
+    if (fromDate && taskDateStr < fromDate) {
+      return false;
+    }
+    if (toDate && taskDateStr > toDate) {
+      return false;
+    }
+    if (selectedProjectId === "NONE" && t.project) {
+      return false;
+    }
+    if (
+      selectedProjectId !== "ALL" &&
+      selectedProjectId !== "NONE" &&
+      t.project?.id !== selectedProjectId
+    ) {
+      return false;
+    }
+    if (selectedStatuses.length > 0 && !selectedStatuses.includes(t.status)) {
+      return false;
+    }
+    if (selectedEmployeeId === "UNASSIGNED" && t.assigned_to) {
+      return false;
+    }
+    if (
+      selectedEmployeeId !== "ALL" &&
+      selectedEmployeeId !== "UNASSIGNED" &&
+      t.assigned_to?.id !== selectedEmployeeId
+    ) {
+      return false;
+    }
+    return true;
+  });
+
+  const visibleColumns =
+    selectedStatuses.length > 0
+      ? COLUMNS.filter((c) => selectedStatuses.includes(c.key))
+      : COLUMNS;
+
+  const exportableTasks = filteredTasks.map((t) => ({
+    task_code: t.task_code,
+    title: t.title,
+    description: t.description,
+    status: t.status,
+    priority: t.priority,
+    scheduled_date: t.scheduled_date,
+    is_carried_over: t.is_carried_over,
+    carry_over_count: t.carry_over_count,
+    assigneeName: t.assigned_to?.full_name ?? null,
+  }));
+
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: {
-        distance: 5,
+        distance: 6,
       },
     }),
     useSensor(KeyboardSensor, {
@@ -128,10 +220,26 @@ export function TaskBoardView({ tasks, userRole = "DEVELOPER" }: TaskBoardViewPr
     })
   );
 
-  const allowedTargetStatuses: TaskStatus[] | undefined =
-    userRole === "DEVELOPER"
-      ? ["TO_DO", "IN_PROGRESS", "PENDING", "TESTING"]
-      : undefined;
+  const collisionDetection: CollisionDetection = (args) => {
+    // Exclude the dragged card itself so it never collides with its own placeholder
+    const filteredContainers = args.droppableContainers.filter(
+      (c) => c.id !== args.active.id
+    );
+    const filteredArgs = { ...args, droppableContainers: filteredContainers };
+
+    const pointerCollisions = pointerWithin(filteredArgs);
+    if (pointerCollisions.length > 0) {
+      // Prefer a task card if pointer is directly on one, otherwise use the column
+      const cardCollision = pointerCollisions.find(
+        (c) => !COLUMNS.some((col) => col.key === c.id)
+      );
+      return cardCollision ? [cardCollision] : [pointerCollisions[0]];
+    }
+
+    return rectIntersection(filteredArgs);
+  };
+
+  const allowedTargetStatuses: TaskStatus[] | undefined = undefined;
 
   const handleDragStart = (event: DragStartEvent) => {
     const task = tasks.find((t) => t.id === event.active.id);
@@ -172,15 +280,6 @@ export function TaskBoardView({ tasks, userRole = "DEVELOPER" }: TaskBoardViewPr
     // INTERCEPT: Do not commit to DB immediately!
     // Open the mandatory explanation dialog pre-selected with the target status.
     if (destinationStatus !== sourceTask.status) {
-      // If developer is dropping into RELEASED or COMPLETED, block early
-      if (
-        userRole === "DEVELOPER" &&
-        (destinationStatus === "RELEASED" || destinationStatus === "COMPLETED")
-      ) {
-        alert("Marking tasks as Released or Completed requires Scrum Master or Manager approval.");
-        return;
-      }
-
       setTargetStatusPreselected(destinationStatus);
       setActiveTaskForModal(sourceTask);
       return;
@@ -215,17 +314,77 @@ export function TaskBoardView({ tasks, userRole = "DEVELOPER" }: TaskBoardViewPr
     }
   };
 
+  const taskCountsByStatus = tasks.reduce<Record<string, number>>((acc, t) => {
+    acc[t.status] = (acc[t.status] ?? 0) + 1;
+    return acc;
+  }, {});
+
   return (
     <>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+        {/* Left: Compact Date Range Filter (defaults to Today) */}
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-steel font-medium">Date:</span>
+          <input
+            type="date"
+            value={fromDate}
+            onChange={(e) => setFromDate(e.target.value)}
+            aria-label="From date"
+            className="h-8 px-2 text-xs rounded-buttons border border-ash bg-canvas-white text-charcoal focus:outline-none focus:border-electric-blue"
+          />
+          <span className="text-fog">to</span>
+          <input
+            type="date"
+            value={toDate}
+            onChange={(e) => setToDate(e.target.value)}
+            aria-label="To date"
+            className="h-8 px-2 text-xs rounded-buttons border border-ash bg-canvas-white text-charcoal focus:outline-none focus:border-electric-blue"
+          />
+          {(fromDate || toDate) && (
+            <button
+              type="button"
+              onClick={() => {
+                setFromDate("");
+                setToDate("");
+              }}
+              className="text-[11px] font-medium text-electric-blue hover:underline cursor-pointer px-1"
+            >
+              Clear
+            </button>
+          )}
+        </div>
+
+        {/* Right: Filter & Export */}
+        <div className="flex items-center gap-2">
+          <TaskFilterModal
+            columns={COLUMNS}
+            taskCountsByStatus={taskCountsByStatus}
+            totalTasks={tasks.length}
+            selectedStatuses={selectedStatuses}
+            onChangeStatuses={setSelectedStatuses}
+            selectedEmployeeId={selectedEmployeeId}
+            onChangeEmployeeId={setSelectedEmployeeId}
+            developers={developers}
+            canFilterByEmployee={canReassign}
+            projects={projects}
+            selectedProjectId={selectedProjectId}
+            onChangeProjectId={setSelectedProjectId}
+          />
+          {userRole === "MANAGER" && (
+            <ExportCsvModal tasks={exportableTasks} filenamePrefix="task-board" />
+          )}
+        </div>
+      </div>
+
       <DndContext
         sensors={sensors}
-        collisionDetection={closestCorners}
+        collisionDetection={collisionDetection}
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
       >
         <div className="flex gap-4 overflow-x-auto pb-6 min-h-[calc(100vh-210px)] select-none">
-          {COLUMNS.map((col) => {
-            const colTasks = tasks.filter((t) => t.status === col.key);
+          {visibleColumns.map((col) => {
+            const colTasks = filteredTasks.filter((t) => t.status === col.key);
 
             return (
               <DroppableColumn
@@ -237,6 +396,8 @@ export function TaskBoardView({ tasks, userRole = "DEVELOPER" }: TaskBoardViewPr
                   setActiveTaskForModal(t);
                 }}
                 isDragDisabled={false}
+                developers={developers}
+                canReassign={canReassign}
               />
             );
           })}
@@ -261,6 +422,8 @@ export function TaskBoardView({ tasks, userRole = "DEVELOPER" }: TaskBoardViewPr
         allowedTargetStatuses={
           targetStatusPreselected ? [targetStatusPreselected] : allowedTargetStatuses
         }
+        userRole={userRole}
+        existingAttachmentsCount={activeTaskForModal?._count?.attachments ?? 0}
       />
     </>
   );

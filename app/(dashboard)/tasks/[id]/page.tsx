@@ -1,10 +1,15 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { getTaskByIdAction } from "@/services/task.service";
+import { getUsersAction } from "@/services/user.service";
+import { getProjectOptionsAction } from "@/services/project.service";
 import { getSessionFromCookies } from "@/lib/auth/session";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { TaskHistoryTimeline } from "@/components/tasks/TaskHistoryTimeline";
+import { TaskAssigneeSelect } from "@/components/tasks/TaskAssigneeSelect";
+import { TaskProjectSelect } from "@/components/tasks/TaskProjectSelect";
+import { TaskDetailStatusButton } from "@/components/tasks/TaskDetailStatusButton";
 import { AttachmentUploader } from "@/components/files/AttachmentUploader";
 import { formatDate } from "@/lib/utils";
 import { Calendar, ArrowLeft } from "lucide-react";
@@ -16,14 +21,23 @@ interface TaskDetailPageProps {
 
 async function TaskDetailContent({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [task, session] = await Promise.all([
+  const [task, session, users, projects] = await Promise.all([
     getTaskByIdAction(id).catch(() => null),
     getSessionFromCookies(),
+    getUsersAction().catch(() => []),
+    getProjectOptionsAction().catch(() => []),
   ]);
 
   if (!task) {
     notFound();
   }
+
+  const canReassign =
+    session?.user.role === "MANAGER" || session?.user.role === "SCRUM_MASTER";
+  const isDetailedHistory =
+    session?.user.role === "MANAGER" || session?.user.role === "SCRUM_MASTER";
+  const developers = users.filter((u) => u.role === "DEVELOPER" && u.is_active);
+  const attachmentsCount = task.attachments?.length ?? 0;
 
   const priorityVariant =
     task.priority === "CRITICAL"
@@ -35,7 +49,7 @@ async function TaskDetailContent({ params }: { params: Promise<{ id: string }> }
       : "outline";
 
   return (
-    <div className="space-y-6 max-w-4xl pb-12">
+    <div className="space-y-6 w-full max-w-7xl pb-12">
       <div>
         <Link
           href="/tasks"
@@ -45,11 +59,22 @@ async function TaskDetailContent({ params }: { params: Promise<{ id: string }> }
         </Link>
 
         <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 flex-wrap">
             <span className="font-mono text-base font-semibold text-charcoal">{task.task_code}</span>
             <Badge variant="outline">{task.status.replace("_", " ")}</Badge>
             <Badge variant={priorityVariant}>{task.priority}</Badge>
           </div>
+
+          <TaskDetailStatusButton
+            task={{
+              id: task.id,
+              task_code: task.task_code,
+              title: task.title,
+              status: task.status,
+            }}
+            userRole={session?.user.role}
+            existingAttachmentsCount={attachmentsCount}
+          />
         </div>
 
         <h1 className="text-2xl font-medium tracking-tight text-charcoal mt-2">
@@ -57,13 +82,13 @@ async function TaskDetailContent({ params }: { params: Promise<{ id: string }> }
         </h1>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Main Details (Description & Instructions) */}
-        <div className="md:col-span-2 space-y-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Main Details (Description & Attachments) */}
+        <div className="lg:col-span-8 space-y-6">
           <Card>
             <CardHeader className="pb-3 border-b border-ash/60">
               <CardTitle className="text-sm font-semibold uppercase tracking-wider text-steel">
-                Description & Specifications
+                Description &amp; Specifications
               </CardTitle>
             </CardHeader>
             <CardContent className="pt-4 text-sm text-charcoal leading-relaxed whitespace-pre-wrap">
@@ -71,23 +96,11 @@ async function TaskDetailContent({ params }: { params: Promise<{ id: string }> }
             </CardContent>
           </Card>
 
-          {/* Mandatory Status History Timeline */}
+          {/* Task Attachments & Proofs */}
           <Card>
             <CardHeader className="pb-3 border-b border-ash/60">
               <CardTitle className="text-sm font-semibold uppercase tracking-wider text-steel">
-                Status History & Explanations ({task.status_history.length})
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="pt-4">
-              <TaskHistoryTimeline history={task.status_history} />
-            </CardContent>
-          </Card>
-
-          {/* Task Attachments (Images, Videos, APK, Logs) */}
-          <Card>
-            <CardHeader className="pb-3 border-b border-ash/60">
-              <CardTitle className="text-sm font-semibold uppercase tracking-wider text-steel">
-                Task Attachments & Builds
+                Task Attachments &amp; Builds ({attachmentsCount})
               </CardTitle>
             </CardHeader>
             <CardContent className="pt-4">
@@ -102,21 +115,49 @@ async function TaskDetailContent({ params }: { params: Promise<{ id: string }> }
           </Card>
         </div>
 
-        {/* Sidebar Metadata */}
-        <div className="space-y-4">
+        {/* Sidebar Metadata & Quick Controls */}
+        <div className="lg:col-span-4 space-y-4">
           <Card className="space-y-4 text-xs">
             <div>
+              <span className="text-fog font-medium block mb-1.5">Current Status</span>
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <Badge variant="outline" className="text-xs">
+                  {task.status.replace("_", " ")}
+                </Badge>
+              </div>
+              <TaskDetailStatusButton
+                task={{
+                  id: task.id,
+                  task_code: task.task_code,
+                  title: task.title,
+                  status: task.status,
+                }}
+                userRole={session?.user.role}
+                existingAttachmentsCount={attachmentsCount}
+                variant="outline"
+                fullWidth
+              />
+            </div>
+
+            <div className="border-t border-ash/60 pt-3">
+              <span className="text-fog font-medium block mb-1">Project</span>
+              <TaskProjectSelect
+                taskId={task.id}
+                currentProject={task.project ?? null}
+                projects={projects}
+                canChange={canReassign}
+              />
+            </div>
+
+            <div className="border-t border-ash/60 pt-3">
               <span className="text-fog font-medium block mb-1">Assigned Developer</span>
-              {task.assigned_to ? (
-                <div className="flex items-center gap-2 text-charcoal font-medium">
-                  <div className="w-6 h-6 rounded-full bg-paper-mist border border-ash flex items-center justify-center font-semibold text-[10px]">
-                    {task.assigned_to.full_name.charAt(0).toUpperCase()}
-                  </div>
-                  <span>{task.assigned_to.full_name}</span>
-                </div>
-              ) : (
-                <span className="text-fog italic">Unassigned</span>
-              )}
+              <TaskAssigneeSelect
+                taskId={task.id}
+                currentAssigneeId={task.assigned_to?.id ?? null}
+                currentAssigneeName={task.assigned_to?.full_name ?? null}
+                developers={developers}
+                canReassign={canReassign}
+              />
             </div>
 
             <div className="border-t border-ash/60 pt-3">
@@ -146,6 +187,26 @@ async function TaskDetailContent({ params }: { params: Promise<{ id: string }> }
           </Card>
         </div>
       </div>
+
+      {/* History & Audit Trail at the very bottom (Full Width) */}
+      <Card>
+        <CardHeader className="pb-3 border-b border-ash/60">
+          <CardTitle className="text-sm font-semibold uppercase tracking-wider text-steel">
+            {isDetailedHistory
+              ? `Detailed Status & Activity History (${task.status_history.length} transitions • ${task.activity_logs.length} events)`
+              : `Status History & Explanations (${task.status_history.length})`}
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="pt-4">
+          <TaskHistoryTimeline
+            history={task.status_history}
+            activityLogs={task.activity_logs}
+            taskCreatedAt={task.created_at}
+            currentStatus={task.status}
+            isDetailed={isDetailedHistory}
+          />
+        </CardContent>
+      </Card>
     </div>
   );
 }

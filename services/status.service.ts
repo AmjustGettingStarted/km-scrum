@@ -33,11 +33,14 @@ export async function transitionTaskStatusAction(input: TransitionStatusInput) {
       throw new Error("Forbidden: You can only transition status of tasks assigned to you");
     }
 
-    // 2. Developer cannot mark task as RELEASED or COMPLETED
-    if (newStatus === "RELEASED" || newStatus === "COMPLETED") {
-      throw new Error(
-        "Forbidden: Marking tasks as Released or Completed requires Scrum Master or Manager approval"
-      );
+    // 2. Developer must have at least 1 proof attachment to mark task as COMPLETED
+    if (newStatus === "COMPLETED") {
+      const attachmentCount = await prisma.attachment.count({
+        where: { task_id: taskId },
+      });
+      if (attachmentCount === 0) {
+        throw new Error("Proof upload is required before marking a task as Completed.");
+      }
     }
   }
 

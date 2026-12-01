@@ -1,18 +1,47 @@
+"use client";
+
+import { useState } from "react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { ExportCsvModal } from "@/components/tasks/ExportCsvModal";
 import { formatDate } from "@/lib/utils";
 import { AlertTriangle, CheckCircle2, Clock, Check, UserCheck } from "lucide-react";
 import type { TaskPriority, TaskStatus } from "@prisma/client";
+
+const STATUS_OPTIONS: { key: TaskStatus | "ALL"; label: string }[] = [
+  { key: "ALL", label: "All Statuses" },
+  { key: "TO_DO", label: "To Do" },
+  { key: "PENDING", label: "Pending" },
+  { key: "IN_PROGRESS", label: "In Progress" },
+  { key: "COMPLETED", label: "Completed" },
+  { key: "TESTING", label: "Testing" },
+  { key: "RELEASED", label: "Released" },
+];
 
 interface DailyPlanningViewProps {
   data: any;
 }
 
 export function DailyPlanningView({ data }: DailyPlanningViewProps) {
+  const [statusFilter, setStatusFilter] = useState<TaskStatus | "ALL">("ALL");
+
   // If Developer View
   if (data.role === "DEVELOPER") {
     const { tasks, metrics } = data;
+    const filteredTasks =
+      statusFilter === "ALL"
+        ? tasks
+        : tasks.filter((t: any) => t.status === statusFilter);
+
+    const exportableTasks = filteredTasks.map((t: any) => ({
+      task_code: t.task_code,
+      title: t.title,
+      status: t.status,
+      priority: t.priority,
+      scheduled_date: t.scheduled_date ?? data.selectedDate,
+      assigneeName: "My Task",
+    }));
 
     return (
       <div className="space-y-6">
@@ -46,20 +75,33 @@ export function DailyPlanningView({ data }: DailyPlanningViewProps) {
 
         {/* Task List for Selected Date */}
         <Card className="p-0 overflow-hidden">
-          <div className="p-4 border-b border-ash bg-paper-mist/40 flex items-center justify-between">
+          <div className="p-4 border-b border-ash bg-paper-mist/40 flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-charcoal">
-              Assigned Tasks ({tasks.length})
+              Assigned Tasks ({filteredTasks.length})
             </h3>
-            <span className="text-xs text-steel">Date: {data.selectedDate}</span>
+            <div className="flex items-center gap-2">
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as TaskStatus | "ALL")}
+                aria-label="Filter by status"
+                className="h-8 px-2.5 text-xs rounded-buttons border border-ash bg-canvas-white text-charcoal"
+              >
+                {STATUS_OPTIONS.map((opt) => (
+                  <option key={opt.key} value={opt.key}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div className="divide-y divide-ash">
-            {tasks.length === 0 ? (
+            {filteredTasks.length === 0 ? (
               <div className="py-12 text-center text-sm text-fog italic">
-                No tasks scheduled for this day. Enjoy your day or notify your Scrum Master!
+                No tasks match this filter for {data.selectedDate}.
               </div>
             ) : (
-              tasks.map((task: any) => {
+              filteredTasks.map((task: any) => {
                 const priorityVariant =
                   task.priority === "CRITICAL"
                     ? "danger"
@@ -120,6 +162,33 @@ export function DailyPlanningView({ data }: DailyPlanningViewProps) {
   // Scrum Master & Manager Team Breakdown View
   const { developerWorkload, summary, unassignedTasks } = data;
 
+  const teamExportTasks = [
+    ...developerWorkload.flatMap((item: any) =>
+      item.tasks
+        .filter((t: any) => statusFilter === "ALL" || t.status === statusFilter)
+        .map((t: any) => ({
+          task_code: t.task_code,
+          title: t.title,
+          description: t.description,
+          status: t.status,
+          priority: t.priority,
+          scheduled_date: data.selectedDate,
+          assigneeName: item.developer.full_name,
+        }))
+    ),
+    ...(unassignedTasks ?? [])
+      .filter((t: any) => statusFilter === "ALL" || t.status === statusFilter)
+      .map((t: any) => ({
+        task_code: t.task_code,
+        title: t.title,
+        description: t.description,
+        status: t.status,
+        priority: t.priority,
+        scheduled_date: data.selectedDate,
+        assigneeName: null,
+      })),
+  ];
+
   return (
     <div className="space-y-6">
       {/* Team Summary Cards */}
@@ -156,9 +225,31 @@ export function DailyPlanningView({ data }: DailyPlanningViewProps) {
 
       {/* Developer Workload Cards */}
       <div className="space-y-4">
-        <h3 className="text-sm font-semibold text-charcoal uppercase tracking-wider">
-          Developer Workload Distribution
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-charcoal uppercase tracking-wider">
+            Developer Workload Distribution
+          </h3>
+          <div className="flex items-center gap-2">
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as TaskStatus | "ALL")}
+              aria-label="Filter by status"
+              className="h-8 px-2.5 text-xs rounded-buttons border border-ash bg-canvas-white text-charcoal"
+            >
+              {STATUS_OPTIONS.map((opt) => (
+                <option key={opt.key} value={opt.key}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            {data.role === "MANAGER" && (
+              <ExportCsvModal
+                tasks={teamExportTasks}
+                filenamePrefix={`daily-plan-${data.selectedDate}`}
+              />
+            )}
+          </div>
+        </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {developerWorkload.map((item: any) => (
@@ -197,12 +288,19 @@ export function DailyPlanningView({ data }: DailyPlanningViewProps) {
 
               {/* Task list preview */}
               <div className="space-y-2">
-                {item.tasks.length === 0 ? (
-                  <p className="text-xs text-fog italic py-2">
-                    No tasks assigned for this date.
-                  </p>
-                ) : (
-                  item.tasks.map((task: any) => (
+                {(() => {
+                  const visibleDevTasks =
+                    statusFilter === "ALL"
+                      ? item.tasks
+                      : item.tasks.filter((t: any) => t.status === statusFilter);
+                  if (visibleDevTasks.length === 0) {
+                    return (
+                      <p className="text-xs text-fog italic py-2">
+                        No matching tasks for this date.
+                      </p>
+                    );
+                  }
+                  return visibleDevTasks.map((task: any) => (
                     <div
                       key={task.id}
                       className="flex items-center justify-between text-xs p-2 rounded-inputs bg-paper-mist/40 hover:bg-paper-mist border border-ash/50 transition-colors"
@@ -220,8 +318,8 @@ export function DailyPlanningView({ data }: DailyPlanningViewProps) {
                         {task.status.replace("_", " ")}
                       </Badge>
                     </div>
-                  ))
-                )}
+                  ));
+                })()}
               </div>
             </Card>
           ))}

@@ -58,6 +58,12 @@ export async function getTasksAction(filter?: TaskFilterOptions) {
       created_by: {
         select: { id: true, username: true, full_name: true },
       },
+      project: {
+        select: { id: true, code: true, name: true, color: true },
+      },
+      _count: {
+        select: { attachments: true },
+      },
     },
     orderBy: [
       { order_index: "desc" },
@@ -79,10 +85,21 @@ export async function getTaskByIdAction(taskId: string) {
       created_by: {
         select: { id: true, username: true, full_name: true },
       },
+      project: {
+        select: { id: true, code: true, name: true, color: true },
+      },
       status_history: {
         include: {
           changed_by: {
-            select: { id: true, username: true, full_name: true },
+            select: { id: true, username: true, full_name: true, role: true },
+          },
+        },
+        orderBy: { created_at: "desc" },
+      },
+      activity_logs: {
+        include: {
+          user: {
+            select: { id: true, username: true, full_name: true, role: true },
           },
         },
         orderBy: { created_at: "desc" },
@@ -118,6 +135,7 @@ export async function createTaskAction(
   const raw = {
     title: formData.get("title"),
     description: formData.get("description"),
+    projectId: formData.get("projectId") || null,
     assignedToId: formData.get("assignedToId") || null,
     priority: formData.get("priority") || "MEDIUM",
     scheduledDate: formData.get("scheduledDate"),
@@ -146,18 +164,27 @@ export async function createTaskAction(
   });
   const newOrderIndex = maxTask ? (maxTask.order_index ?? 0) + 1000.0 : 1000.0;
 
+  const scheduledDateObj = new Date(parsed.data.scheduledDate);
+  const activeCycle = await prisma.cycle.findFirst({
+    where: { status: "ACTIVE" },
+    orderBy: { created_at: "desc" },
+    select: { id: true },
+  });
+
   const createdTask = await prisma.task.create({
     data: {
       task_code: taskCode,
       title: parsed.data.title,
       description: parsed.data.description,
       assigned_to_id: assignedToId,
+      project_id: parsed.data.projectId || null,
       created_by_id: session.user.id,
       priority: parsed.data.priority,
       status: "TO_DO",
-      scheduled_date: new Date(parsed.data.scheduledDate),
+      scheduled_date: scheduledDateObj,
       due_date: parsed.data.dueDate ? new Date(parsed.data.dueDate) : null,
       order_index: newOrderIndex,
+      cycle_id: activeCycle?.id ?? null,
     },
     include: {
       assigned_to: { select: { full_name: true } },
@@ -217,6 +244,11 @@ export async function updateTaskAction(
   if (data.assignedToId !== undefined) {
     updateData.assigned_to = data.assignedToId
       ? { connect: { id: data.assignedToId } }
+      : { disconnect: true };
+  }
+  if (data.projectId !== undefined) {
+    updateData.project = data.projectId
+      ? { connect: { id: data.projectId } }
       : { disconnect: true };
   }
 

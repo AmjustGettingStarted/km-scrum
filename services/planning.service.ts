@@ -2,7 +2,8 @@
 
 import { prisma } from "@/lib/prisma";
 import { getSessionFromCookies } from "@/lib/auth/session";
-import type { TaskPriority, TaskStatus } from "@prisma/client";
+import { getMonthBounds, getWorkingDaysInMonth } from "@/lib/cycle-utils";
+import type { Prisma, TaskPriority, TaskStatus } from "@prisma/client";
 
 export interface DeveloperWorkloadItem {
   developer: {
@@ -14,6 +15,7 @@ export interface DeveloperWorkloadItem {
     id: string;
     task_code: string;
     title: string;
+    description: string;
     priority: TaskPriority;
     status: TaskStatus;
     due_date: Date | null;
@@ -113,6 +115,7 @@ export async function getDailyPlanningDataAction(dateStr?: string) {
       id: t.id,
       task_code: t.task_code,
       title: t.title,
+      description: t.description,
       priority: t.priority,
       status: t.status,
       due_date: t.due_date,
@@ -158,48 +161,147 @@ export async function getDailyPlanningDataAction(dateStr?: string) {
   };
 }
 
+export interface DayTaskBreakdown {
+  total: number;
+  completed: number;
+  pending: number;
+  carriedOver: number;
+}
+
 export async function getMonthlyPlanningDataAction(year: number, month: number) {
   const session = await getSessionFromCookies();
   if (!session) throw new Error("Not authenticated");
 
-  const startDate = new Date(year, month - 1, 1);
-  const endDate = new Date(year, month, 0);
+  const { startDate, endDate, daysInMonth } = getMonthBounds(year, month);
+  const workingDays = getWorkingDaysInMonth(year, month);
+  // Mon=0 .. Sun=6
+  const firstDayOffset = (startDate.getUTCDay() + 6) % 7;
 
-  const whereClause: {
-    scheduled_date: { gte: Date; lte: Date };
-    is_archived: boolean;
-    assigned_to_id?: string;
-  } = {
-    scheduled_date: { gte: startDate, lte: endDate },
-    is_archived: false,
-  };
+  const cycles = await prisma.cycle.findMany({
+    where: {
+      start_date: { lte: endDate },
+      end_date: { gte: startDate },
+    },
+    select: {
+      id: true,
+      name: true,
+      status: true,
+      start_date: true,
+      end_date: true,
+      working_days: true,
+      closed_at: true,
+    },
+    orderBy: { start_date: "asc" },
+  });
 
-  if (session.user.role === "DEVELOPER") {
-    whereClause.assigned_to_id = session.user.id;
+  const cycleIds = cycles.map((c) => c.id);
+  const dateOrCycleFilter: Prisma.TaskWhereInput[] = [
+    { scheduled_date: { gte: startDate, lte: endDate } },
+  ];
+  if (cycleIds.length > 0) {
+    dateOrCycleFilter.push({ cycle_id: { in: cycleIds } });
+    dateOrCycleFilter.push({ origin_cycle_id: { in: cycleIds } });
   }
 
+  const whereClause: Prisma.TaskWhereInput = {
+    OR: dateOrCycleFilter,
+    ...(session.user.role === "DEVELOPER" ? { assigned_to_id: session.user.id } : {}),
+  };
+
+  // Include archived tasks so closed-cycle history is preserved in the monthly calendar
   const tasks = await prisma.task.findMany({
     where: whereClause,
     select: {
       id: true,
+      task_code: true,
+      title: true,
       scheduled_date: true,
       status: true,
       priority: true,
+      is_archived: true,
+      cycle_id: true,
+      origin_cycle_id: true,
+      is_carried_over: true,
+      carry_over_count: true,
+      assigned_to: {
+        select: { full_name: true },
+      },
     },
+    orderBy: [{ scheduled_date: "asc" }, { created_at: "desc" }],
   });
 
-  // Group task count by day of month
-  const dayCounts: Record<number, number> = {};
-  tasks.forEach((t) => {
-    const day = new Date(t.scheduled_date).getDate();
-    dayCounts[day] = (dayCounts[day] || 0) + 1;
-  });
+  const dayBreakdown: Record<number, DayTaskBreakdown> = {};
+  let completedTasks = 0;
+  let pendingTasks = 0;
+  let carriedOverInTasks = 0;
+  const carriedOverOutList: {
+    id: string;
+    task_code: string;
+    title: string;
+    status: TaskStatus;
+    priority: TaskPriority;
+    assigneeName: string | null;
+  }[] = [];
+
+  for (const t of tasks) {
+    const isCarriedOutFromThisCycle = Boolean(
+      t.origin_cycle_id &&
+        cycleIds.includes(t.origin_cycle_id) &&
+        (!t.cycle_id || !cycleIds.includes(t.cycle_id))
+    );
+
+    if (isCarriedOutFromThisCycle) {
+      carriedOverOutList.push({
+        id: t.id,
+        task_code: t.task_code,
+        title: t.title,
+        status: t.status,
+        priority: t.priority,
+        assigneeName: t.assigned_to?.full_name ?? null,
+      });
+      continue;
+    }
+
+    const sched = new Date(t.scheduled_date);
+    const inThisMonth = sched >= startDate && sched <= endDate;
+    const day = inThisMonth ? sched.getUTCDate() : 1;
+
+    if (!dayBreakdown[day]) {
+      dayBreakdown[day] = { total: 0, completed: 0, pending: 0, carriedOver: 0 };
+    }
+
+    dayBreakdown[day].total += 1;
+
+    const isDone = t.status === "COMPLETED" || t.status === "RELEASED";
+    if (isDone) {
+      dayBreakdown[day].completed += 1;
+      completedTasks += 1;
+    } else {
+      dayBreakdown[day].pending += 1;
+      pendingTasks += 1;
+    }
+
+    if (t.is_carried_over) {
+      dayBreakdown[day].carriedOver += 1;
+      carriedOverInTasks += 1;
+    }
+  }
 
   return {
     year,
     month,
-    daysInMonth: endDate.getDate(),
-    dayCounts,
-    totalTasks: tasks.length,
+    daysInMonth,
+    firstDayOffset,
+    workingDays,
+    cycles,
+    dayBreakdown,
+    totalTasks: completedTasks + pendingTasks,
+    summary: {
+      completedTasks,
+      pendingTasks,
+      carriedOverInTasks,
+      carriedOverOutTasks: carriedOverOutList.length,
+    },
+    carriedOverOutList,
   };
 }
