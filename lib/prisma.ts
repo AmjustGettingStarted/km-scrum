@@ -7,7 +7,7 @@ const globalForPrisma = globalThis as unknown as {
 const existing = globalForPrisma.prisma;
 
 export const prisma =
-  existing && "cycle" in existing
+  existing && "cycle" in existing && "project" in existing
     ? existing
     : new PrismaClient({
         log: process.env.NODE_ENV === "development" ? ["query", "error", "warn"] : ["error"],

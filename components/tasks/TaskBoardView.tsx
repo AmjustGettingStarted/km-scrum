@@ -48,6 +48,12 @@ export interface BoardTask {
   order_index?: number;
   is_carried_over?: boolean;
   carry_over_count?: number;
+  project?: {
+    id: string;
+    code: string;
+    name: string;
+    color: string;
+  } | null;
   _count?: {
     attachments: number;
   };
@@ -61,6 +67,8 @@ interface TaskBoardViewProps {
   tasks: BoardTask[];
   userRole?: "MANAGER" | "SCRUM_MASTER" | "DEVELOPER";
   developers?: { id: string; full_name: string }[];
+  projects?: { id: string; code: string; name: string; color: string }[];
+  initialProjectId?: string;
 }
 
 function DroppableColumn({
@@ -136,15 +144,38 @@ export function TaskBoardView({
   tasks,
   userRole = "DEVELOPER",
   developers = [],
+  projects = [],
+  initialProjectId = "ALL",
 }: TaskBoardViewProps) {
   const canReassign = userRole === "MANAGER" || userRole === "SCRUM_MASTER";
+  const todayStr = new Date().toISOString().split("T")[0];
+  const [fromDate, setFromDate] = useState<string>(todayStr);
+  const [toDate, setToDate] = useState<string>(todayStr);
   const [selectedStatuses, setSelectedStatuses] = useState<TaskStatus[]>([]);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>("ALL");
+  const [selectedProjectId, setSelectedProjectId] = useState<string>(initialProjectId || "ALL");
   const [activeTaskForModal, setActiveTaskForModal] = useState<BoardTask | null>(null);
   const [targetStatusPreselected, setTargetStatusPreselected] = useState<TaskStatus | undefined>(undefined);
   const [activeDragItem, setActiveDragItem] = useState<BoardTask | null>(null);
 
   const filteredTasks = tasks.filter((t) => {
+    const taskDateStr = new Date(t.scheduled_date).toISOString().split("T")[0];
+    if (fromDate && taskDateStr < fromDate) {
+      return false;
+    }
+    if (toDate && taskDateStr > toDate) {
+      return false;
+    }
+    if (selectedProjectId === "NONE" && t.project) {
+      return false;
+    }
+    if (
+      selectedProjectId !== "ALL" &&
+      selectedProjectId !== "NONE" &&
+      t.project?.id !== selectedProjectId
+    ) {
+      return false;
+    }
     if (selectedStatuses.length > 0 && !selectedStatuses.includes(t.status)) {
       return false;
     }
@@ -290,21 +321,59 @@ export function TaskBoardView({
 
   return (
     <>
-      <div className="flex items-center justify-end gap-2 mb-3">
-        <TaskFilterModal
-          columns={COLUMNS}
-          taskCountsByStatus={taskCountsByStatus}
-          totalTasks={tasks.length}
-          selectedStatuses={selectedStatuses}
-          onChangeStatuses={setSelectedStatuses}
-          selectedEmployeeId={selectedEmployeeId}
-          onChangeEmployeeId={setSelectedEmployeeId}
-          developers={developers}
-          canFilterByEmployee={canReassign}
-        />
-        {userRole === "MANAGER" && (
-          <ExportCsvModal tasks={exportableTasks} filenamePrefix="task-board" />
-        )}
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+        {/* Left: Compact Date Range Filter (defaults to Today) */}
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-steel font-medium">Date:</span>
+          <input
+            type="date"
+            value={fromDate}
+            onChange={(e) => setFromDate(e.target.value)}
+            aria-label="From date"
+            className="h-8 px-2 text-xs rounded-buttons border border-ash bg-canvas-white text-charcoal focus:outline-none focus:border-electric-blue"
+          />
+          <span className="text-fog">to</span>
+          <input
+            type="date"
+            value={toDate}
+            onChange={(e) => setToDate(e.target.value)}
+            aria-label="To date"
+            className="h-8 px-2 text-xs rounded-buttons border border-ash bg-canvas-white text-charcoal focus:outline-none focus:border-electric-blue"
+          />
+          {(fromDate || toDate) && (
+            <button
+              type="button"
+              onClick={() => {
+                setFromDate("");
+                setToDate("");
+              }}
+              className="text-[11px] font-medium text-electric-blue hover:underline cursor-pointer px-1"
+            >
+              Clear
+            </button>
+          )}
+        </div>
+
+        {/* Right: Filter & Export */}
+        <div className="flex items-center gap-2">
+          <TaskFilterModal
+            columns={COLUMNS}
+            taskCountsByStatus={taskCountsByStatus}
+            totalTasks={tasks.length}
+            selectedStatuses={selectedStatuses}
+            onChangeStatuses={setSelectedStatuses}
+            selectedEmployeeId={selectedEmployeeId}
+            onChangeEmployeeId={setSelectedEmployeeId}
+            developers={developers}
+            canFilterByEmployee={canReassign}
+            projects={projects}
+            selectedProjectId={selectedProjectId}
+            onChangeProjectId={setSelectedProjectId}
+          />
+          {userRole === "MANAGER" && (
+            <ExportCsvModal tasks={exportableTasks} filenamePrefix="task-board" />
+          )}
+        </div>
       </div>
 
       <DndContext

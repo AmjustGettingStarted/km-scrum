@@ -79,6 +79,9 @@ model User {
   activity_logs        ActivityLog[]
   notifications        Notification[]
   closed_cycles        Cycle[]             @relation("CycleCloser")
+  led_projects         Project[]           @relation("ProjectLead")
+  created_projects     Project[]           @relation("ProjectCreator")
+  project_memberships  ProjectMember[]
 
   @@map("users")
 }
@@ -117,11 +120,46 @@ model Cycle {
   @@map("cycles")
 }
 
+model Project {
+  id            String          @id @default(uuid())
+  code          String          @unique
+  name          String
+  description   String?         @db.Text
+  color         String          @unique
+  lead_id       String?
+  lead          User?           @relation("ProjectLead", fields: [lead_id], references: [id], onDelete: SetNull)
+  created_by_id String
+  created_by    User            @relation("ProjectCreator", fields: [created_by_id], references: [id])
+  is_active     Boolean         @default(true)
+  created_at    DateTime        @default(now())
+  updated_at    DateTime        @updatedAt
+
+  members       ProjectMember[]
+  tasks         Task[]
+
+  @@map("projects")
+}
+
+model ProjectMember {
+  id         String   @id @default(uuid())
+  project_id String
+  project    Project  @relation(fields: [project_id], references: [id], onDelete: Cascade)
+  user_id    String
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  created_at DateTime @default(now())
+
+  @@unique([project_id, user_id])
+  @@index([user_id])
+  @@map("project_members")
+}
+
 model Task {
   id              String          @id @default(uuid())
   task_code       String          @unique
   title           String
   description     String          @db.Text
+  project_id      String?
+  project         Project?        @relation(fields: [project_id], references: [id], onDelete: SetNull)
   assigned_to_id  String?
   assigned_to     User?           @relation("TaskAssignee", fields: [assigned_to_id], references: [id], onDelete: SetNull)
   created_by_id   String
@@ -152,6 +190,7 @@ model Task {
   @@index([is_archived])
   @@index([cycle_id, status])
   @@index([origin_cycle_id])
+  @@index([project_id])
   @@map("tasks")
 }
 

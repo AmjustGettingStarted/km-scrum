@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { 
   KanbanSquare, 
+  FolderKanban,
   Calendar, 
   CalendarDays, 
   FileText, 
@@ -31,6 +32,11 @@ const navItems: NavItem[] = [
     label: "Task Board",
     href: "/tasks",
     icon: KanbanSquare,
+  },
+  {
+    label: "Projects",
+    href: "/projects",
+    icon: FolderKanban,
   },
   {
     label: "Daily Planning",

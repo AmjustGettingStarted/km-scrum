@@ -22,6 +22,9 @@ interface TaskFilterModalProps {
   onChangeEmployeeId: (id: string) => void;
   developers: { id: string; full_name: string }[];
   canFilterByEmployee: boolean;
+  projects: { id: string; code: string; name: string; color: string }[];
+  selectedProjectId: string;
+  onChangeProjectId: (id: string) => void;
 }
 
 export function TaskFilterModal({
@@ -34,11 +37,16 @@ export function TaskFilterModal({
   onChangeEmployeeId,
   developers,
   canFilterByEmployee,
+  projects,
+  selectedProjectId,
+  onChangeProjectId,
 }: TaskFilterModalProps) {
   const [isOpen, setIsOpen] = useState(false);
 
   const activeFilterCount =
-    selectedStatuses.length + (selectedEmployeeId !== "ALL" ? 1 : 0);
+    selectedStatuses.length +
+    (selectedEmployeeId !== "ALL" ? 1 : 0) +
+    (selectedProjectId !== "ALL" ? 1 : 0);
 
   const toggleStatus = (status: TaskStatus) => {
     onChangeStatuses(
@@ -51,6 +59,7 @@ export function TaskFilterModal({
   const clearAll = () => {
     onChangeStatuses([]);
     onChangeEmployeeId("ALL");
+    onChangeProjectId("ALL");
   };
 
   return (
@@ -104,6 +113,27 @@ export function TaskFilterModal({
                   );
                 })}
               </div>
+            </div>
+
+            {/* Project Selection */}
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-semibold uppercase tracking-wider text-steel block">
+                Project
+              </label>
+              <select
+                value={selectedProjectId}
+                onChange={(e) => onChangeProjectId(e.target.value)}
+                aria-label="Filter by project"
+                className="w-full h-9 px-2.5 text-xs rounded-inputs border border-ash bg-canvas-white text-charcoal focus:outline-none focus:border-electric-blue cursor-pointer"
+              >
+                <option value="ALL">All Projects</option>
+                <option value="NONE">No Project</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({p.code})
+                  </option>
+                ))}
+              </select>
             </div>
 
             {/* Employee Selection */}

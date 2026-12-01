@@ -17,6 +17,12 @@ interface TaskCardProps {
     scheduled_date: Date | string;
     is_carried_over?: boolean;
     carry_over_count?: number;
+    project?: {
+      id: string;
+      code: string;
+      name: string;
+      color: string;
+    } | null;
     assigned_to?: {
       id: string;
       full_name: string;
@@ -73,10 +79,22 @@ export function TaskCard({
       </div>
 
       <Link href={`/tasks/${task.id}`} className="block">
-        <h4 className="text-sm font-medium text-charcoal leading-snug line-clamp-2 group-hover:text-electric-blue transition-colors mb-2.5">
+        <h4 className="text-sm font-medium text-charcoal leading-snug line-clamp-2 group-hover:text-electric-blue transition-colors mb-2">
           {task.title}
         </h4>
       </Link>
+
+      {task.project && (
+        <div className="mb-2.5">
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-tags bg-paper-mist border border-ash text-[10px] font-medium text-charcoal max-w-full truncate">
+            <span
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{ backgroundColor: task.project.color }}
+            />
+            <span className="truncate">{task.project.name}</span>
+          </span>
+        </div>
+      )}
 
       <div className="flex items-center justify-between pt-2.5 border-t border-ash/60 text-xs text-steel">
         <div className="flex items-center gap-1.5">

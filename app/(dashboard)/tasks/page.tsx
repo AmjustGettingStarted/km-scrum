@@ -1,7 +1,9 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { getTasksAction } from "@/services/task.service";
 import { getUsersAction } from "@/services/user.service";
 import { getActiveCycleSummaryAction } from "@/services/cycle.service";
+import { getProjectOptionsAction } from "@/services/project.service";
 import { getSessionFromCookies } from "@/lib/auth/session";
 import { TaskBoardView } from "@/components/tasks/TaskBoardView";
 import { CreateTaskModal } from "@/components/tasks/CreateTaskModal";
@@ -10,13 +12,22 @@ import { StartCycleModal } from "@/components/tasks/StartCycleModal";
 import { formatShortDateUTC } from "@/lib/cycle-utils";
 import { KanbanSquare, CalendarRange } from "lucide-react";
 
-async function TaskBoardContent() {
-  const [tasks, users, session, cycleSummary] = await Promise.all([
-    getTasksAction().catch(() => []),
-    getUsersAction().catch(() => []),
-    getSessionFromCookies(),
-    getActiveCycleSummaryAction().catch(() => null),
-  ]);
+async function TaskBoardContent({
+  searchParamsPromise,
+}: {
+  searchParamsPromise?: Promise<{ project?: string }>;
+}) {
+  await connection();
+  const [resolvedParams, tasks, users, session, cycleSummary, projects] =
+    await Promise.all([
+      searchParamsPromise ? searchParamsPromise.catch(() => ({})) : Promise.resolve({}),
+      getTasksAction().catch(() => []),
+      getUsersAction().catch(() => []),
+      getSessionFromCookies(),
+      getActiveCycleSummaryAction().catch(() => null),
+      getProjectOptionsAction().catch(() => []),
+    ]);
+  const initialProjectId = (resolvedParams as { project?: string } | undefined)?.project;
 
   const developers = users.filter((u) => u.role === "DEVELOPER" && u.is_active);
   const canManageCycle =
@@ -64,6 +75,7 @@ async function TaskBoardContent() {
           )}
           <CreateTaskModal
             developers={developers}
+            projects={projects}
             userRole={session?.user.role}
             currentUserId={session?.user.id}
           />
@@ -74,6 +86,8 @@ async function TaskBoardContent() {
         tasks={tasks}
         userRole={session?.user.role}
         developers={developers}
+        projects={projects}
+        initialProjectId={initialProjectId}
       />
     </>
   );
@@ -89,11 +103,15 @@ function BoardSkeleton() {
   );
 }
 
-export default function TasksPage() {
+export default function TasksPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ project?: string }>;
+}) {
   return (
     <div className="space-y-4">
       <Suspense fallback={<BoardSkeleton />}>
-        <TaskBoardContent />
+        <TaskBoardContent searchParamsPromise={searchParams} />
       </Suspense>
     </div>
   );

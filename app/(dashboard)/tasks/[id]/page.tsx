@@ -2,11 +2,13 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { getTaskByIdAction } from "@/services/task.service";
 import { getUsersAction } from "@/services/user.service";
+import { getProjectOptionsAction } from "@/services/project.service";
 import { getSessionFromCookies } from "@/lib/auth/session";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { TaskHistoryTimeline } from "@/components/tasks/TaskHistoryTimeline";
 import { TaskAssigneeSelect } from "@/components/tasks/TaskAssigneeSelect";
+import { TaskProjectSelect } from "@/components/tasks/TaskProjectSelect";
 import { TaskDetailStatusButton } from "@/components/tasks/TaskDetailStatusButton";
 import { AttachmentUploader } from "@/components/files/AttachmentUploader";
 import { formatDate } from "@/lib/utils";
@@ -19,10 +21,11 @@ interface TaskDetailPageProps {
 
 async function TaskDetailContent({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [task, session, users] = await Promise.all([
+  const [task, session, users, projects] = await Promise.all([
     getTaskByIdAction(id).catch(() => null),
     getSessionFromCookies(),
     getUsersAction().catch(() => []),
+    getProjectOptionsAction().catch(() => []),
   ]);
 
   if (!task) {
@@ -133,6 +136,16 @@ async function TaskDetailContent({ params }: { params: Promise<{ id: string }> }
                 existingAttachmentsCount={attachmentsCount}
                 variant="outline"
                 fullWidth
+              />
+            </div>
+
+            <div className="border-t border-ash/60 pt-3">
+              <span className="text-fog font-medium block mb-1">Project</span>
+              <TaskProjectSelect
+                taskId={task.id}
+                currentProject={task.project ?? null}
+                projects={projects}
+                canChange={canReassign}
               />
             </div>
 
