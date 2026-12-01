@@ -58,6 +58,9 @@ export async function getTasksAction(filter?: TaskFilterOptions) {
       created_by: {
         select: { id: true, username: true, full_name: true },
       },
+      _count: {
+        select: { attachments: true },
+      },
     },
     orderBy: [
       { order_index: "desc" },
@@ -82,7 +85,15 @@ export async function getTaskByIdAction(taskId: string) {
       status_history: {
         include: {
           changed_by: {
-            select: { id: true, username: true, full_name: true },
+            select: { id: true, username: true, full_name: true, role: true },
+          },
+        },
+        orderBy: { created_at: "desc" },
+      },
+      activity_logs: {
+        include: {
+          user: {
+            select: { id: true, username: true, full_name: true, role: true },
           },
         },
         orderBy: { created_at: "desc" },

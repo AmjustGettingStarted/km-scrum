@@ -48,6 +48,9 @@ export interface BoardTask {
   order_index?: number;
   is_carried_over?: boolean;
   carry_over_count?: number;
+  _count?: {
+    attachments: number;
+  };
   assigned_to?: {
     id: string;
     full_name: string;
@@ -205,10 +208,7 @@ export function TaskBoardView({
     return rectIntersection(filteredArgs);
   };
 
-  const allowedTargetStatuses: TaskStatus[] | undefined =
-    userRole === "DEVELOPER"
-      ? ["TO_DO", "IN_PROGRESS", "PENDING", "TESTING"]
-      : undefined;
+  const allowedTargetStatuses: TaskStatus[] | undefined = undefined;
 
   const handleDragStart = (event: DragStartEvent) => {
     const task = tasks.find((t) => t.id === event.active.id);
@@ -249,15 +249,6 @@ export function TaskBoardView({
     // INTERCEPT: Do not commit to DB immediately!
     // Open the mandatory explanation dialog pre-selected with the target status.
     if (destinationStatus !== sourceTask.status) {
-      // If developer is dropping into RELEASED or COMPLETED, block early
-      if (
-        userRole === "DEVELOPER" &&
-        (destinationStatus === "RELEASED" || destinationStatus === "COMPLETED")
-      ) {
-        alert("Marking tasks as Released or Completed requires Scrum Master or Manager approval.");
-        return;
-      }
-
       setTargetStatusPreselected(destinationStatus);
       setActiveTaskForModal(sourceTask);
       return;
@@ -362,6 +353,8 @@ export function TaskBoardView({
         allowedTargetStatuses={
           targetStatusPreselected ? [targetStatusPreselected] : allowedTargetStatuses
         }
+        userRole={userRole}
+        existingAttachmentsCount={activeTaskForModal?._count?.attachments ?? 0}
       />
     </>
   );

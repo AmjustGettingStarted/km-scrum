@@ -7,16 +7,16 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { transitionTaskStatusAction } from "@/services/status.service";
-import { AlertCircle, ArrowRight } from "lucide-react";
+import { AlertCircle, ArrowRight, Upload, CheckCircle2 } from "lucide-react";
 import type { TaskStatus } from "@prisma/client";
 
 const ALL_STATUSES: { key: TaskStatus; label: string }[] = [
   { key: "TO_DO", label: "To Do" },
-  { key: "IN_PROGRESS", label: "In Progress" },
   { key: "PENDING", label: "Pending" },
+  { key: "IN_PROGRESS", label: "In Progress" },
+  { key: "COMPLETED", label: "Completed" },
   { key: "TESTING", label: "Testing" },
   { key: "RELEASED", label: "Released" },
-  { key: "COMPLETED", label: "Completed" },
 ];
 
 interface StatusChangeModalProps {
@@ -29,6 +29,8 @@ interface StatusChangeModalProps {
   isOpen: boolean;
   onClose: () => void;
   allowedTargetStatuses?: TaskStatus[];
+  userRole?: "MANAGER" | "SCRUM_MASTER" | "DEVELOPER";
+  existingAttachmentsCount?: number;
 }
 
 export function StatusChangeModal({
@@ -36,10 +38,13 @@ export function StatusChangeModal({
   isOpen,
   onClose,
   allowedTargetStatuses,
+  userRole = "DEVELOPER",
+  existingAttachmentsCount = 0,
 }: StatusChangeModalProps) {
   const router = useRouter();
   const [selectedStatus, setSelectedStatus] = useState<TaskStatus | null>(null);
   const [reason, setReason] = useState("");
+  const [proofFile, setProofFile] = useState<File | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -52,11 +57,19 @@ export function StatusChangeModal({
     if (isOpen) {
       setSelectedStatus(preselectedKey);
       setReason("");
+      setProofFile(null);
       setError(null);
     }
   }, [isOpen, task?.id, preselectedKey]);
 
   if (!task) return null;
+
+  const isProofRequired =
+    selectedStatus === "COMPLETED" &&
+    userRole === "DEVELOPER" &&
+    existingAttachmentsCount === 0;
+  const hasProofSatisfied =
+    !isProofRequired || Boolean(proofFile) || existingAttachmentsCount > 0;
 
   const availableStatuses = ALL_STATUSES.filter((s) => {
     if (s.key === task.status) return false;
@@ -73,11 +86,29 @@ export function StatusChangeModal({
       setError("A mandatory reason of at least 5 characters is required");
       return;
     }
+    if (isProofRequired && !proofFile) {
+      setError("Please upload a proof file (screenshot, video, log, or build) to mark as Completed");
+      return;
+    }
 
     setIsSubmitting(true);
     setError(null);
 
     try {
+      if (proofFile) {
+        const formData = new FormData();
+        formData.append("taskId", task.id);
+        formData.append("file", proofFile);
+        const uploadRes = await fetch("/api/files/upload", {
+          method: "POST",
+          body: formData,
+        });
+        const uploadData = await uploadRes.json().catch(() => ({}));
+        if (!uploadRes.ok || !uploadData.success) {
+          throw new Error(uploadData.error || "Failed to upload proof file");
+        }
+      }
+
       await transitionTaskStatusAction({
         taskId: task.id,
         newStatus: selectedStatus,
@@ -85,6 +116,7 @@ export function StatusChangeModal({
       });
       setReason("");
       setSelectedStatus(null);
+      setProofFile(null);
       onClose();
       router.refresh();
     } catch (err) {
@@ -136,6 +168,33 @@ export function StatusChangeModal({
             </div>
           </div>
 
+          {selectedStatus === "COMPLETED" && (
+            <div className="space-y-1.5 p-3 rounded-cards border border-ash bg-paper-mist/40">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-medium text-charcoal block">
+                  Completion Proof {isProofRequired ? "(Required)" : "(Optional)"}
+                </label>
+                {existingAttachmentsCount > 0 && (
+                  <span className="inline-flex items-center gap-1 text-[10px] text-emerald-700 font-medium">
+                    <CheckCircle2 className="w-3 h-3" />
+                    {existingAttachmentsCount} attachment{existingAttachmentsCount === 1 ? "" : "s"} already uploaded
+                  </span>
+                )}
+              </div>
+              <label className="flex items-center gap-2 px-3 py-2 rounded-inputs border border-dashed border-ash bg-canvas-white hover:border-electric-blue cursor-pointer text-xs text-steel">
+                <Upload className="w-3.5 h-3.5 text-fog shrink-0" />
+                <span className="truncate">
+                  {proofFile ? proofFile.name : "Upload screenshot, video, log, or build proof..."}
+                </span>
+                <input
+                  type="file"
+                  className="hidden"
+                  onChange={(e) => setProofFile(e.target.files?.[0] ?? null)}
+                />
+              </label>
+            </div>
+          )}
+
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <label className="text-xs font-medium text-charcoal block">
@@ -161,7 +220,7 @@ export function StatusChangeModal({
             variant="primary"
             size="sm"
             onClick={handleConfirm}
-            disabled={isSubmitting || !selectedStatus || reason.trim().length < 5}
+            disabled={isSubmitting || !selectedStatus || reason.trim().length < 5 || !hasProofSatisfied}
           >
             {isSubmitting ? "Saving..." : "Confirm Status Change"}
           </Button>
