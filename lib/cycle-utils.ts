@@ -2,18 +2,6 @@
  * Pure date and 6-day working-week utilities (Monday–Saturday working, Sunday off).
  */
 
-export function getCycleCode(year: number, month: number): string {
-  return `${year}-${String(month).padStart(2, "0")}`;
-}
-
-export function getCycleName(year: number, month: number): string {
-  return new Date(Date.UTC(year, month - 1, 1)).toLocaleString("en-US", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-}
-
 export function getMonthBounds(year: number, month: number): {
   startDate: Date;
   endDate: Date;
@@ -42,20 +30,44 @@ export function getWorkingDaysInMonth(year: number, month: number): number {
 }
 
 /**
- * Returns the first working day (Mon–Sat) of the given month.
+ * Counts working days (Mon–Sat, Sun off) inclusively between startDate and endDate.
  */
-export function getFirstWorkingDayOfMonth(year: number, month: number): Date {
-  const first = new Date(Date.UTC(year, month - 1, 1));
-  if (first.getUTCDay() === 0) {
-    return new Date(Date.UTC(year, month - 1, 2));
+export function getWorkingDaysInRange(startDate: Date, endDate: Date): number {
+  const start = new Date(Date.UTC(startDate.getUTCFullYear(), startDate.getUTCMonth(), startDate.getUTCDate()));
+  const end = new Date(Date.UTC(endDate.getUTCFullYear(), endDate.getUTCMonth(), endDate.getUTCDate()));
+  if (end < start) return 0;
+
+  let count = 0;
+  const cursor = new Date(start);
+  while (cursor <= end) {
+    if (cursor.getUTCDay() !== 0) {
+      count++;
+    }
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
   }
-  return first;
+  return count;
 }
 
-export function getNextMonth(year: number, month: number): { year: number; month: number } {
-  return month === 12 ? { year: year + 1, month: 1 } : { year, month: month + 1 };
+/**
+ * Returns the given date if it's Mon–Sat, or the next Monday if it falls on Sunday.
+ */
+export function getNextWorkingDay(date: Date): Date {
+  const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  if (d.getUTCDay() === 0) {
+    d.setUTCDate(d.getUTCDate() + 1);
+  }
+  return d;
 }
 
 export function isSunday(year: number, month: number, day: number): boolean {
   return new Date(Date.UTC(year, month - 1, day)).getUTCDay() === 0;
+}
+
+export function formatShortDateUTC(date: Date | string): string {
+  const d = new Date(date);
+  return d.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
 }

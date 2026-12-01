@@ -102,8 +102,6 @@ model Cycle {
   id           String      @id @default(uuid())
   code         String      @unique
   name         String
-  year         Int
-  month        Int
   start_date   DateTime    @db.Date
   end_date     DateTime    @db.Date
   working_days Int
@@ -116,7 +114,6 @@ model Cycle {
   tasks        Task[]      @relation("CycleTasks")
   origin_tasks Task[]      @relation("OriginCycleTasks")
 
-  @@unique([year, month])
   @@map("cycles")
 }
 

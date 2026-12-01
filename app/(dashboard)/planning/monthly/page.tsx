@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { getMonthlyPlanningDataAction } from "@/services/planning.service";
-import { isSunday } from "@/lib/cycle-utils";
+import { isSunday, formatShortDateUTC } from "@/lib/cycle-utils";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { CalendarDays, ArrowRightCircle, CheckCircle2, Clock } from "lucide-react";
@@ -50,9 +50,16 @@ async function MonthlyCalendarContent({
               <CalendarDays className="w-3.5 h-3.5" />
               Monthly Schedule &amp; Cycle History
             </div>
-            <Badge variant={data.cycleStatus === "CLOSED" ? "outline" : "blue"} className="text-[11px]">
-              {data.cycleStatus === "CLOSED" ? "Cycle Closed" : "Active Cycle"}
-            </Badge>
+            {data.cycles.map((c) => (
+              <Badge
+                key={c.id}
+                variant={c.status === "CLOSED" ? "outline" : "blue"}
+                className="text-[11px]"
+                title={`${formatShortDateUTC(c.start_date)} – ${formatShortDateUTC(c.end_date)} (${c.working_days} working days)`}
+              >
+                {c.name} &bull; {c.status === "CLOSED" ? "Closed" : "Active"}
+              </Badge>
+            ))}
           </div>
           <h1 className="text-2xl font-medium tracking-tight text-charcoal">
             {monthName} {year}

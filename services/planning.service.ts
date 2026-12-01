@@ -175,23 +175,30 @@ export async function getMonthlyPlanningDataAction(year: number, month: number) 
   // Mon=0 .. Sun=6
   const firstDayOffset = (startDate.getUTCDay() + 6) % 7;
 
-  const cycle = await prisma.cycle.findUnique({
-    where: { year_month: { year, month } },
+  const cycles = await prisma.cycle.findMany({
+    where: {
+      start_date: { lte: endDate },
+      end_date: { gte: startDate },
+    },
     select: {
       id: true,
       name: true,
       status: true,
+      start_date: true,
+      end_date: true,
       working_days: true,
       closed_at: true,
     },
+    orderBy: { start_date: "asc" },
   });
 
+  const cycleIds = cycles.map((c) => c.id);
   const dateOrCycleFilter: Prisma.TaskWhereInput[] = [
     { scheduled_date: { gte: startDate, lte: endDate } },
   ];
-  if (cycle) {
-    dateOrCycleFilter.push({ cycle_id: cycle.id });
-    dateOrCycleFilter.push({ origin_cycle_id: cycle.id });
+  if (cycleIds.length > 0) {
+    dateOrCycleFilter.push({ cycle_id: { in: cycleIds } });
+    dateOrCycleFilter.push({ origin_cycle_id: { in: cycleIds } });
   }
 
   const whereClause: Prisma.TaskWhereInput = {
@@ -236,7 +243,9 @@ export async function getMonthlyPlanningDataAction(year: number, month: number) 
 
   for (const t of tasks) {
     const isCarriedOutFromThisCycle = Boolean(
-      cycle && t.origin_cycle_id === cycle.id && t.cycle_id !== cycle.id
+      t.origin_cycle_id &&
+        cycleIds.includes(t.origin_cycle_id) &&
+        (!t.cycle_id || !cycleIds.includes(t.cycle_id))
     );
 
     if (isCarriedOutFromThisCycle) {
@@ -281,9 +290,8 @@ export async function getMonthlyPlanningDataAction(year: number, month: number) 
     month,
     daysInMonth,
     firstDayOffset,
-    workingDays: cycle?.working_days ?? workingDays,
-    cycleStatus: cycle?.status ?? "ACTIVE",
-    closedAt: cycle?.closed_at ?? null,
+    workingDays,
+    cycles,
     dayBreakdown,
     totalTasks: completedTasks + pendingTasks,
     summary: {

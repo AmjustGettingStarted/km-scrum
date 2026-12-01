@@ -6,6 +6,8 @@ import { getSessionFromCookies } from "@/lib/auth/session";
 import { TaskBoardView } from "@/components/tasks/TaskBoardView";
 import { CreateTaskModal } from "@/components/tasks/CreateTaskModal";
 import { CloseCycleModal } from "@/components/tasks/CloseCycleModal";
+import { StartCycleModal } from "@/components/tasks/StartCycleModal";
+import { formatShortDateUTC } from "@/lib/cycle-utils";
 import { KanbanSquare, CalendarRange } from "lucide-react";
 
 async function TaskBoardContent() {
@@ -29,10 +31,16 @@ async function TaskBoardContent() {
               <KanbanSquare className="w-3.5 h-3.5" />
               6-Status Task Board
             </div>
-            {cycleSummary && (
+            {cycleSummary?.cycle ? (
               <div className="inline-flex items-center gap-1.5 text-xs text-indigo-700 bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 rounded-tags font-medium">
                 <CalendarRange className="w-3.5 h-3.5" />
-                Cycle: {cycleSummary.cycle.name} &bull; {cycleSummary.cycle.working_days} Working Days (6d/wk)
+                Cycle: {cycleSummary.cycle.name} ({formatShortDateUTC(cycleSummary.cycle.start_date)} &ndash;{" "}
+                {formatShortDateUTC(cycleSummary.cycle.end_date)} &bull; {cycleSummary.cycle.working_days} Working Days)
+              </div>
+            ) : (
+              <div className="inline-flex items-center gap-1.5 text-xs text-steel bg-paper-mist border border-ash px-2.5 py-0.5 rounded-tags font-medium">
+                <CalendarRange className="w-3.5 h-3.5" />
+                No Active Cycle
               </div>
             )}
           </div>
@@ -45,11 +53,14 @@ async function TaskBoardContent() {
         </div>
 
         <div className="flex items-center gap-2">
-          {canManageCycle && cycleSummary && (
+          {canManageCycle && cycleSummary?.cycle && (
             <CloseCycleModal
               cycle={cycleSummary.cycle}
               counts={cycleSummary.counts}
             />
+          )}
+          {canManageCycle && !cycleSummary?.cycle && (
+            <StartCycleModal openBoardTasksCount={cycleSummary?.openBoardTasksCount ?? 0} />
           )}
           <CreateTaskModal
             developers={developers}
