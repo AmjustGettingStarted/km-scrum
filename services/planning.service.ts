@@ -15,6 +15,7 @@ export interface DeveloperWorkloadItem {
     id: string;
     task_code: string;
     title: string;
+    description: string;
     priority: TaskPriority;
     status: TaskStatus;
     due_date: Date | null;
@@ -114,6 +115,7 @@ export async function getDailyPlanningDataAction(dateStr?: string) {
       id: t.id,
       task_code: t.task_code,
       title: t.title,
+      description: t.description,
       priority: t.priority,
       status: t.status,
       due_date: t.due_date,

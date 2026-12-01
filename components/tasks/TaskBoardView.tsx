@@ -23,6 +23,8 @@ import { useDroppable } from "@dnd-kit/core";
 import { DraggableTaskCard } from "@/components/tasks/DraggableTaskCard";
 import { TaskCard } from "@/components/tasks/TaskCard";
 import { StatusChangeModal } from "@/components/tasks/StatusChangeModal";
+import { ExportCsvModal } from "@/components/tasks/ExportCsvModal";
+import { TaskFilterModal } from "@/components/tasks/TaskFilterModal";
 import { reorderTaskAction } from "@/services/task.service";
 import type { TaskPriority, TaskStatus } from "@prisma/client";
 
@@ -133,9 +135,45 @@ export function TaskBoardView({
   developers = [],
 }: TaskBoardViewProps) {
   const canReassign = userRole === "MANAGER" || userRole === "SCRUM_MASTER";
+  const [selectedStatuses, setSelectedStatuses] = useState<TaskStatus[]>([]);
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>("ALL");
   const [activeTaskForModal, setActiveTaskForModal] = useState<BoardTask | null>(null);
   const [targetStatusPreselected, setTargetStatusPreselected] = useState<TaskStatus | undefined>(undefined);
   const [activeDragItem, setActiveDragItem] = useState<BoardTask | null>(null);
+
+  const filteredTasks = tasks.filter((t) => {
+    if (selectedStatuses.length > 0 && !selectedStatuses.includes(t.status)) {
+      return false;
+    }
+    if (selectedEmployeeId === "UNASSIGNED" && t.assigned_to) {
+      return false;
+    }
+    if (
+      selectedEmployeeId !== "ALL" &&
+      selectedEmployeeId !== "UNASSIGNED" &&
+      t.assigned_to?.id !== selectedEmployeeId
+    ) {
+      return false;
+    }
+    return true;
+  });
+
+  const visibleColumns =
+    selectedStatuses.length > 0
+      ? COLUMNS.filter((c) => selectedStatuses.includes(c.key))
+      : COLUMNS;
+
+  const exportableTasks = filteredTasks.map((t) => ({
+    task_code: t.task_code,
+    title: t.title,
+    description: t.description,
+    status: t.status,
+    priority: t.priority,
+    scheduled_date: t.scheduled_date,
+    is_carried_over: t.is_carried_over,
+    carry_over_count: t.carry_over_count,
+    assigneeName: t.assigned_to?.full_name ?? null,
+  }));
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -254,8 +292,30 @@ export function TaskBoardView({
     }
   };
 
+  const taskCountsByStatus = tasks.reduce<Record<string, number>>((acc, t) => {
+    acc[t.status] = (acc[t.status] ?? 0) + 1;
+    return acc;
+  }, {});
+
   return (
     <>
+      <div className="flex items-center justify-end gap-2 mb-3">
+        <TaskFilterModal
+          columns={COLUMNS}
+          taskCountsByStatus={taskCountsByStatus}
+          totalTasks={tasks.length}
+          selectedStatuses={selectedStatuses}
+          onChangeStatuses={setSelectedStatuses}
+          selectedEmployeeId={selectedEmployeeId}
+          onChangeEmployeeId={setSelectedEmployeeId}
+          developers={developers}
+          canFilterByEmployee={canReassign}
+        />
+        {userRole === "MANAGER" && (
+          <ExportCsvModal tasks={exportableTasks} filenamePrefix="task-board" />
+        )}
+      </div>
+
       <DndContext
         sensors={sensors}
         collisionDetection={collisionDetection}
@@ -263,8 +323,8 @@ export function TaskBoardView({
         onDragEnd={handleDragEnd}
       >
         <div className="flex gap-4 overflow-x-auto pb-6 min-h-[calc(100vh-210px)] select-none">
-          {COLUMNS.map((col) => {
-            const colTasks = tasks.filter((t) => t.status === col.key);
+          {visibleColumns.map((col) => {
+            const colTasks = filteredTasks.filter((t) => t.status === col.key);
 
             return (
               <DroppableColumn
