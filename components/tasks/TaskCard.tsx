@@ -1,7 +1,8 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { formatDate } from "@/lib/utils";
-import { Calendar, User } from "lucide-react";
+import { Calendar } from "lucide-react";
 import type { TaskPriority, TaskStatus } from "@prisma/client";
 
 interface TaskCardProps {
@@ -19,9 +20,10 @@ interface TaskCardProps {
     } | null;
   };
   onOpenStatusModal?: (task: TaskCardProps["task"]) => void;
+  dragHandle?: ReactNode;
 }
 
-export function TaskCard({ task, onOpenStatusModal }: TaskCardProps) {
+export function TaskCard({ task, onOpenStatusModal, dragHandle }: TaskCardProps) {
   const priorityVariant =
     task.priority === "CRITICAL"
       ? "danger"
@@ -34,13 +36,16 @@ export function TaskCard({ task, onOpenStatusModal }: TaskCardProps) {
   return (
     <div className="rounded-cards border border-ash bg-canvas-white shadow-subtle p-3.5 hover:border-smoke transition-all group select-none">
       <div className="flex items-center justify-between gap-2 mb-2">
-        <Link
-          href={`/tasks/${task.id}`}
-          className="font-mono text-xs font-semibold text-charcoal hover:text-electric-blue transition-colors"
-        >
-          {task.task_code}
-        </Link>
-        <Badge variant={priorityVariant} className="text-[10px] px-2 py-0">
+        <div className="flex items-center gap-1.5 min-w-0">
+          {dragHandle}
+          <Link
+            href={`/tasks/${task.id}`}
+            className="font-mono text-xs font-semibold text-charcoal hover:text-electric-blue transition-colors truncate"
+          >
+            {task.task_code}
+          </Link>
+        </div>
+        <Badge variant={priorityVariant} className="text-[10px] px-2 py-0 shrink-0">
           {task.priority}
         </Badge>
       </div>
