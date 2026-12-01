@@ -73,6 +73,7 @@ async function TaskBoardContent() {
       <TaskBoardView
         tasks={tasks}
         userRole={session?.user.role}
+        developers={developers}
       />
     </>
   );

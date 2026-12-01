@@ -1,10 +1,12 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { getTaskByIdAction } from "@/services/task.service";
+import { getUsersAction } from "@/services/user.service";
 import { getSessionFromCookies } from "@/lib/auth/session";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { TaskHistoryTimeline } from "@/components/tasks/TaskHistoryTimeline";
+import { TaskAssigneeSelect } from "@/components/tasks/TaskAssigneeSelect";
 import { AttachmentUploader } from "@/components/files/AttachmentUploader";
 import { formatDate } from "@/lib/utils";
 import { Calendar, ArrowLeft } from "lucide-react";
@@ -16,14 +18,19 @@ interface TaskDetailPageProps {
 
 async function TaskDetailContent({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [task, session] = await Promise.all([
+  const [task, session, users] = await Promise.all([
     getTaskByIdAction(id).catch(() => null),
     getSessionFromCookies(),
+    getUsersAction().catch(() => []),
   ]);
 
   if (!task) {
     notFound();
   }
+
+  const canReassign =
+    session?.user.role === "MANAGER" || session?.user.role === "SCRUM_MASTER";
+  const developers = users.filter((u) => u.role === "DEVELOPER" && u.is_active);
 
   const priorityVariant =
     task.priority === "CRITICAL"
@@ -107,16 +114,13 @@ async function TaskDetailContent({ params }: { params: Promise<{ id: string }> }
           <Card className="space-y-4 text-xs">
             <div>
               <span className="text-fog font-medium block mb-1">Assigned Developer</span>
-              {task.assigned_to ? (
-                <div className="flex items-center gap-2 text-charcoal font-medium">
-                  <div className="w-6 h-6 rounded-full bg-paper-mist border border-ash flex items-center justify-center font-semibold text-[10px]">
-                    {task.assigned_to.full_name.charAt(0).toUpperCase()}
-                  </div>
-                  <span>{task.assigned_to.full_name}</span>
-                </div>
-              ) : (
-                <span className="text-fog italic">Unassigned</span>
-              )}
+              <TaskAssigneeSelect
+                taskId={task.id}
+                currentAssigneeId={task.assigned_to?.id ?? null}
+                currentAssigneeName={task.assigned_to?.full_name ?? null}
+                developers={developers}
+                canReassign={canReassign}
+              />
             </div>
 
             <div className="border-t border-ash/60 pt-3">

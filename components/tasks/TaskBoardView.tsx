@@ -55,6 +55,7 @@ export interface BoardTask {
 interface TaskBoardViewProps {
   tasks: BoardTask[];
   userRole?: "MANAGER" | "SCRUM_MASTER" | "DEVELOPER";
+  developers?: { id: string; full_name: string }[];
 }
 
 function DroppableColumn({
@@ -62,11 +63,15 @@ function DroppableColumn({
   tasks,
   onOpenStatusModal,
   isDragDisabled,
+  developers,
+  canReassign,
 }: {
   column: typeof COLUMNS[0];
   tasks: BoardTask[];
   onOpenStatusModal: (task: BoardTask) => void;
   isDragDisabled: boolean;
+  developers: { id: string; full_name: string }[];
+  canReassign: boolean;
 }) {
   const { setNodeRef, isOver } = useDroppable({
     id: column.key,
@@ -111,6 +116,8 @@ function DroppableColumn({
                 task={task}
                 onOpenStatusModal={onOpenStatusModal}
                 isDragDisabled={isDragDisabled}
+                developers={developers}
+                canReassign={canReassign}
               />
             ))
           )}
@@ -120,7 +127,12 @@ function DroppableColumn({
   );
 }
 
-export function TaskBoardView({ tasks, userRole = "DEVELOPER" }: TaskBoardViewProps) {
+export function TaskBoardView({
+  tasks,
+  userRole = "DEVELOPER",
+  developers = [],
+}: TaskBoardViewProps) {
+  const canReassign = userRole === "MANAGER" || userRole === "SCRUM_MASTER";
   const [activeTaskForModal, setActiveTaskForModal] = useState<BoardTask | null>(null);
   const [targetStatusPreselected, setTargetStatusPreselected] = useState<TaskStatus | undefined>(undefined);
   const [activeDragItem, setActiveDragItem] = useState<BoardTask | null>(null);
@@ -264,6 +276,8 @@ export function TaskBoardView({ tasks, userRole = "DEVELOPER" }: TaskBoardViewPr
                   setActiveTaskForModal(t);
                 }}
                 isDragDisabled={false}
+                developers={developers}
+                canReassign={canReassign}
               />
             );
           })}

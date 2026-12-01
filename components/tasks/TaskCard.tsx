@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
+import { TaskAssigneeSelect } from "@/components/tasks/TaskAssigneeSelect";
 import { formatDate } from "@/lib/utils";
 import { Calendar } from "lucide-react";
 import type { TaskPriority, TaskStatus } from "@prisma/client";
@@ -23,9 +24,17 @@ interface TaskCardProps {
   };
   onOpenStatusModal?: (task: TaskCardProps["task"]) => void;
   dragHandle?: ReactNode;
+  developers?: { id: string; full_name: string }[];
+  canReassign?: boolean;
 }
 
-export function TaskCard({ task, onOpenStatusModal, dragHandle }: TaskCardProps) {
+export function TaskCard({
+  task,
+  onOpenStatusModal,
+  dragHandle,
+  developers = [],
+  canReassign = false,
+}: TaskCardProps) {
   const priorityVariant =
     task.priority === "CRITICAL"
       ? "danger"
@@ -75,16 +84,14 @@ export function TaskCard({ task, onOpenStatusModal, dragHandle }: TaskCardProps)
           <span className="text-[11px]">{formatDate(task.scheduled_date)}</span>
         </div>
 
-        {task.assigned_to ? (
-          <div className="flex items-center gap-1.5" title={`Assigned to ${task.assigned_to.full_name}`}>
-            <div className="w-5 h-5 rounded-full bg-paper-mist border border-ash flex items-center justify-center text-[10px] font-semibold text-charcoal">
-              {task.assigned_to.full_name.charAt(0).toUpperCase()}
-            </div>
-            <span className="text-[11px] max-w-[80px] truncate">{task.assigned_to.full_name}</span>
-          </div>
-        ) : (
-          <span className="text-[11px] text-fog italic">Unassigned</span>
-        )}
+        <TaskAssigneeSelect
+          taskId={task.id}
+          currentAssigneeId={task.assigned_to?.id ?? null}
+          currentAssigneeName={task.assigned_to?.full_name ?? null}
+          developers={developers}
+          canReassign={canReassign}
+          compact
+        />
       </div>
 
       {onOpenStatusModal && (

@@ -10,12 +10,16 @@ interface DraggableTaskCardProps {
   task: BoardTask;
   onOpenStatusModal?: (task: BoardTask) => void;
   isDragDisabled?: boolean;
+  developers?: { id: string; full_name: string }[];
+  canReassign?: boolean;
 }
 
 export function DraggableTaskCard({
   task,
   onOpenStatusModal,
   isDragDisabled = false,
+  developers = [],
+  canReassign = false,
 }: DraggableTaskCardProps) {
   const {
     attributes,
@@ -58,6 +62,8 @@ export function DraggableTaskCard({
         task={task}
         onOpenStatusModal={onOpenStatusModal}
         dragHandle={dragHandle}
+        developers={developers}
+        canReassign={canReassign}
       />
     </div>
   );
