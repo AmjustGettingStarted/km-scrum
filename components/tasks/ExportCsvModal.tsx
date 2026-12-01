@@ -22,7 +22,7 @@ interface ExportCsvModalProps {
   filenamePrefix?: string;
 }
 
-const MINIMAL_FIELDS: CsvExportFieldKey[] = ["employeeName", "title", "status"];
+const MINIMAL_FIELDS: CsvExportFieldKey[] = ["employeeName", "description", "status"];
 const ALL_FIELD_KEYS: CsvExportFieldKey[] = CSV_EXPORT_FIELDS.map((f) => f.key);
 
 export function ExportCsvModal({
@@ -79,7 +79,7 @@ export function ExportCsvModal({
                   onClick={() => setSelectedFields(MINIMAL_FIELDS)}
                   className="text-[11px] text-electric-blue hover:underline cursor-pointer"
                 >
-                  Employee + Task + Status
+                  Name + Description + Status
                 </button>
                 <span className="text-ash">|</span>
                 <button
