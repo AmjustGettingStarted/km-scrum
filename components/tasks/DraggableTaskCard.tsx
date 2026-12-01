@@ -37,20 +37,23 @@ export function DraggableTaskCard({
   };
 
   const dragHandle = !isDragDisabled ? (
-    <button
-      type="button"
-      {...attributes}
-      {...listeners}
-      className="p-0.5 -ml-1 rounded text-fog hover:text-charcoal hover:bg-paper-mist cursor-grab active:cursor-grabbing transition-colors shrink-0"
-      title="Drag to reorder or move status"
-      aria-label="Drag to reorder or move status"
+    <span
+      className="p-0.5 -ml-1 rounded text-fog group-hover:text-charcoal transition-colors shrink-0"
+      title="Drag card to reorder or move status"
+      aria-hidden="true"
     >
       <GripVertical className="w-3.5 h-3.5" />
-    </button>
+    </span>
   ) : null;
 
   return (
-    <div ref={setNodeRef} style={style}>
+    <div
+      ref={setNodeRef}
+      style={style}
+      {...(!isDragDisabled ? attributes : {})}
+      {...(!isDragDisabled ? listeners : {})}
+      className={!isDragDisabled ? "cursor-grab active:cursor-grabbing touch-none" : undefined}
+    >
       <TaskCard
         task={task}
         onOpenStatusModal={onOpenStatusModal}

@@ -91,6 +91,7 @@ export function TaskCard({ task, onOpenStatusModal, dragHandle }: TaskCardProps)
         <div className="mt-2.5 pt-2 border-t border-ash/40 flex justify-end">
           <button
             type="button"
+            onPointerDown={(e) => e.stopPropagation()}
             onClick={() => onOpenStatusModal(task)}
             className="text-[11px] font-medium text-electric-blue hover:underline cursor-pointer"
           >

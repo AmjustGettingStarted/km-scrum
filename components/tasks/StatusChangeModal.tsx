@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -36,10 +37,24 @@ export function StatusChangeModal({
   onClose,
   allowedTargetStatuses,
 }: StatusChangeModalProps) {
+  const router = useRouter();
   const [selectedStatus, setSelectedStatus] = useState<TaskStatus | null>(null);
   const [reason, setReason] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const preselectedKey =
+    allowedTargetStatuses && allowedTargetStatuses.length === 1
+      ? allowedTargetStatuses[0]
+      : null;
+
+  useEffect(() => {
+    if (isOpen) {
+      setSelectedStatus(preselectedKey);
+      setReason("");
+      setError(null);
+    }
+  }, [isOpen, task?.id, preselectedKey]);
 
   if (!task) return null;
 
@@ -71,6 +86,7 @@ export function StatusChangeModal({
       setReason("");
       setSelectedStatus(null);
       onClose();
+      router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Status transition failed");
     } finally {

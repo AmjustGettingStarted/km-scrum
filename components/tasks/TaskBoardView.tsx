@@ -3,12 +3,14 @@
 import { useState } from "react";
 import {
   DndContext,
-  closestCorners,
+  rectIntersection,
+  pointerWithin,
   KeyboardSensor,
   PointerSensor,
   useSensor,
   useSensors,
   DragOverlay,
+  type CollisionDetection,
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
@@ -66,14 +68,18 @@ function DroppableColumn({
   onOpenStatusModal: (task: BoardTask) => void;
   isDragDisabled: boolean;
 }) {
-  const { setNodeRef } = useDroppable({
+  const { setNodeRef, isOver } = useDroppable({
     id: column.key,
   });
 
   return (
     <div
       ref={setNodeRef}
-      className="w-72 shrink-0 flex flex-col rounded-cards bg-paper-mist/50 border border-ash p-3 select-none"
+      className={`w-72 shrink-0 flex flex-col rounded-cards border p-3 select-none transition-colors ${
+        isOver
+          ? "bg-blue-50/40 border-electric-blue/60"
+          : "bg-paper-mist/50 border-ash"
+      }`}
     >
       {/* Column Header */}
       <div className="flex items-center justify-between px-1.5 pb-3">
@@ -122,13 +128,32 @@ export function TaskBoardView({ tasks, userRole = "DEVELOPER" }: TaskBoardViewPr
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: {
-        distance: 5,
+        distance: 6,
       },
     }),
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
     })
   );
+
+  const collisionDetection: CollisionDetection = (args) => {
+    // Exclude the dragged card itself so it never collides with its own placeholder
+    const filteredContainers = args.droppableContainers.filter(
+      (c) => c.id !== args.active.id
+    );
+    const filteredArgs = { ...args, droppableContainers: filteredContainers };
+
+    const pointerCollisions = pointerWithin(filteredArgs);
+    if (pointerCollisions.length > 0) {
+      // Prefer a task card if pointer is directly on one, otherwise use the column
+      const cardCollision = pointerCollisions.find(
+        (c) => !COLUMNS.some((col) => col.key === c.id)
+      );
+      return cardCollision ? [cardCollision] : [pointerCollisions[0]];
+    }
+
+    return rectIntersection(filteredArgs);
+  };
 
   const allowedTargetStatuses: TaskStatus[] | undefined =
     userRole === "DEVELOPER"
@@ -221,7 +246,7 @@ export function TaskBoardView({ tasks, userRole = "DEVELOPER" }: TaskBoardViewPr
     <>
       <DndContext
         sensors={sensors}
-        collisionDetection={closestCorners}
+        collisionDetection={collisionDetection}
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
       >
