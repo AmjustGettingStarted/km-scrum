@@ -14,7 +14,11 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { updateProjectTeamAction } from "@/services/project.service";
-import { Crown, Users, ArrowRight, UserPlus } from "lucide-react";
+import {
+  inviteProjectMemberAction,
+  revokeProjectInviteAction,
+} from "@/services/invite.service";
+import { Crown, Users, ArrowRight, UserPlus, Clock, X, AlertCircle } from "lucide-react";
 import type { TaskStatus } from "@prisma/client";
 
 interface ProjectMemberUser {
@@ -45,11 +49,13 @@ interface ProjectCardProps {
     color: string;
     lead: { id: string; full_name: string; username: string } | null;
     members: { user: ProjectMemberUser }[];
+    invites?: { id: string; user: ProjectMemberUser }[];
     tasks: ProjectTaskItem[];
   };
   developers: ProjectMemberUser[];
   allUsers: ProjectMemberUser[];
   canManage: boolean;
+  currentUserId?: string;
 }
 
 export function ProjectCard({
@@ -57,14 +63,62 @@ export function ProjectCard({
   developers,
   allUsers,
   canManage,
+  currentUserId,
 }: ProjectCardProps) {
   const router = useRouter();
   const [isMembersOpen, setIsMembersOpen] = useState(false);
+  const [isInviteOpen, setIsInviteOpen] = useState(false);
+  const [inviteUserIds, setInviteUserIds] = useState<string[]>([]);
+  const [inviteError, setInviteError] = useState<string | null>(null);
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>(() =>
     project.members.map((m) => m.user.id)
   );
   const [leadId, setLeadId] = useState(project.lead?.id ?? "");
   const [isSaving, setIsSaving] = useState(false);
+
+  const canInviteMembers = canManage || project.lead?.id === currentUserId;
+  const pendingInvites = project.invites ?? [];
+  const memberAndPendingIds = new Set([
+    ...project.members.map((m) => m.user.id),
+    ...pendingInvites.map((i) => i.user.id),
+  ]);
+  const invitableUsers = allUsers.filter((u) => !memberAndPendingIds.has(u.id));
+
+  const toggleInviteUser = (uid: string) => {
+    setInviteUserIds((prev) =>
+      prev.includes(uid) ? prev.filter((id) => id !== uid) : [...prev, uid]
+    );
+  };
+
+  const handleSendProjectInvite = async () => {
+    if (inviteUserIds.length === 0) return;
+    setIsSaving(true);
+    setInviteError(null);
+    try {
+      for (const uid of inviteUserIds) {
+        const res = await inviteProjectMemberAction(project.id, uid);
+        if (!res.success) {
+          setInviteError(res.error ?? "Failed to send invite");
+          return;
+        }
+      }
+      setInviteUserIds([]);
+      setIsInviteOpen(false);
+      router.refresh();
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleRevokeInvite = async (inviteId: string) => {
+    setIsSaving(true);
+    try {
+      await revokeProjectInviteAction(inviteId);
+      router.refresh();
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   const handleLeadChange = async (nextLeadId: string) => {
     setLeadId(nextLeadId);
@@ -192,35 +246,71 @@ export function ProjectCard({
                 <Users className="w-3.5 h-3.5" />
                 Members ({project.members.length})
               </span>
-              {canManage && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedMemberIds(project.members.map((m) => m.user.id));
-                    setIsMembersOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-electric-blue hover:underline cursor-pointer"
-                >
-                  <UserPlus className="w-3 h-3" />
-                  Manage
-                </button>
-              )}
+              <div className="flex items-center gap-2.5">
+                {canInviteMembers && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInviteError(null);
+                      setInviteUserIds([]);
+                      setIsInviteOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-electric-blue hover:underline cursor-pointer"
+                  >
+                    <UserPlus className="w-3 h-3" />
+                    Invite
+                  </button>
+                )}
+                {canManage && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedMemberIds(project.members.map((m) => m.user.id));
+                      setIsMembersOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-steel hover:text-charcoal hover:underline cursor-pointer"
+                  >
+                    Manage
+                  </button>
+                )}
+              </div>
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {project.members.length === 0 ? (
+              {project.members.length === 0 && pendingInvites.length === 0 ? (
                 <span className="text-[11px] text-fog italic">No members assigned yet</span>
               ) : (
-                project.members.map(({ user }) => (
-                  <span
-                    key={user.id}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-tags bg-paper-mist border border-ash text-[11px] text-charcoal"
-                  >
-                    {project.lead?.id === user.id && (
-                      <Crown className="w-2.5 h-2.5 text-amber-600" />
-                    )}
-                    {user.full_name}
-                  </span>
-                ))
+                <>
+                  {project.members.map(({ user }) => (
+                    <span
+                      key={user.id}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-tags bg-paper-mist border border-ash text-[11px] text-charcoal"
+                    >
+                      {project.lead?.id === user.id && (
+                        <Crown className="w-2.5 h-2.5 text-amber-600" />
+                      )}
+                      {user.full_name}
+                    </span>
+                  ))}
+                  {pendingInvites.map((inv) => (
+                    <span
+                      key={inv.id}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-tags bg-amber-50 border border-amber-200 text-[11px] text-amber-800"
+                    >
+                      <Clock className="w-2.5 h-2.5 text-amber-600" />
+                      {inv.user.full_name} (Pending)
+                      {canInviteMembers && (
+                        <button
+                          type="button"
+                          onClick={() => handleRevokeInvite(inv.id)}
+                          title="Revoke invite"
+                          className="ml-0.5 hover:text-red-600 cursor-pointer"
+                        >
+                          <X className="w-2.5 h-2.5" />
+                        </button>
+                      )}
+                    </span>
+                  ))}
+                </>
               )}
             </div>
           </div>
@@ -283,6 +373,78 @@ export function ProjectCard({
           </div>
         </div>
       </Card>
+
+      {/* Invite Member Modal */}
+      <Dialog open={isInviteOpen} onOpenChange={setIsInviteOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-base font-semibold">
+              Invite Member to {project.name}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2 text-xs">
+            {inviteError && (
+              <div className="p-2.5 rounded-inputs bg-red-50 border border-red-200 text-red-800 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
+                <span>{inviteError}</span>
+              </div>
+            )}
+            <p className="text-steel">
+              Send project invites ({inviteUserIds.length} selected). They can accept or decline from their notification bell.
+            </p>
+            <div className="max-h-56 overflow-y-auto border border-ash rounded-cards p-2 space-y-1 bg-paper-mist/30">
+              {invitableUsers.length === 0 ? (
+                <p className="text-[11px] text-fog italic py-2 text-center">
+                  All workspace members are already in or invited to this project.
+                </p>
+              ) : (
+                invitableUsers.map((u) => (
+                  <label
+                    key={u.id}
+                    className="flex items-center justify-between px-2 py-1.5 rounded hover:bg-canvas-white cursor-pointer select-none"
+                  >
+                    <span className="flex items-center gap-2 text-charcoal">
+                      <input
+                        type="checkbox"
+                        checked={inviteUserIds.includes(u.id)}
+                        onChange={() => toggleInviteUser(u.id)}
+                        className="rounded border-ash"
+                      />
+                      <span>{u.full_name}</span>
+                      <span className="text-[10px] text-fog">(@{u.username})</span>
+                    </span>
+                    <span className="text-[10px] text-fog uppercase">
+                      {u.role.replace("_", " ")}
+                    </span>
+                  </label>
+                ))
+              )}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setIsInviteOpen(false)}
+              disabled={isSaving}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              onClick={handleSendProjectInvite}
+              disabled={isSaving || inviteUserIds.length === 0}
+            >
+              {isSaving
+                ? "Sending..."
+                : `Send Invite${inviteUserIds.length > 1 ? `s (${inviteUserIds.length})` : ""}`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Manage Members Modal */}
       <Dialog open={isMembersOpen} onOpenChange={setIsMembersOpen}>
