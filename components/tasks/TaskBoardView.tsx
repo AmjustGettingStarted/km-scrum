@@ -61,6 +61,13 @@ export interface BoardTask {
     id: string;
     full_name: string;
   } | null;
+  collaborators?: {
+    user: {
+      id: string;
+      full_name: string;
+      username: string;
+    };
+  }[];
 }
 
 interface TaskBoardViewProps {
