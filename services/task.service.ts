@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getSessionFromCookies } from "@/lib/auth/session";
 import { logActivity } from "@/services/activity.service";
+import { createNotification } from "@/services/notification.service";
 import { createTaskSchema, type CreateTaskInput } from "@/lib/validations/task";
 import type { TaskPriority, TaskStatus, Prisma } from "@prisma/client";
 
@@ -86,7 +87,33 @@ export async function getTaskByIdAction(taskId: string) {
         select: { id: true, username: true, full_name: true },
       },
       project: {
-        select: { id: true, code: true, name: true, color: true },
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          color: true,
+          lead_id: true,
+          members: {
+            select: { user_id: true },
+          },
+        },
+      },
+      parent_task: {
+        select: { id: true, task_code: true, title: true },
+      },
+      collaborators: {
+        include: {
+          user: {
+            select: { id: true, username: true, full_name: true, role: true },
+          },
+          invited_by: {
+            select: { id: true, full_name: true },
+          },
+          cloned_task: {
+            select: { id: true, task_code: true, status: true },
+          },
+        },
+        orderBy: { created_at: "asc" },
       },
       status_history: {
         include: {
@@ -202,6 +229,42 @@ export async function createTaskAction(
       scheduledDate: parsed.data.scheduledDate,
     }),
   });
+
+  const inviteUserIds = formData
+    .getAll("inviteUserIds")
+    .map((v) => String(v))
+    .filter((uid) => Boolean(uid) && uid !== assignedToId);
+
+  if (inviteUserIds.length > 0) {
+    const uniqueInviteIds = Array.from(new Set(inviteUserIds));
+    await prisma.taskCollaborator.createMany({
+      data: uniqueInviteIds.map((userId) => ({
+        task_id: createdTask.id,
+        user_id: userId,
+        invited_by_id: session.user.id,
+        status: "PENDING",
+      })),
+      skipDuplicates: true,
+    });
+
+    await Promise.all(
+      uniqueInviteIds.map(async (userId) => {
+        await createNotification(
+          userId,
+          `Task Collaboration Invite: ${taskCode}`,
+          `${session.user.fullName} invited you to collaborate on "${parsed.data.title}".`,
+          `/tasks/${createdTask.id}`,
+          "TASK_INVITE"
+        );
+        await logActivity(prisma, {
+          userId: session.user.id,
+          activityType: "INVITE_SENT",
+          taskId: createdTask.id,
+          description: `Invited collaborator to ${taskCode}: "${parsed.data.title}"`,
+        });
+      })
+    );
+  }
 
   revalidatePath("/tasks");
   revalidatePath("/dashboard");

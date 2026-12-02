@@ -1,19 +1,23 @@
 import { Suspense } from "react";
 import { getProjectsAction } from "@/services/project.service";
 import { getUsersAction } from "@/services/user.service";
+import { getWorkspaceMembersForInviteAction } from "@/services/invite.service";
 import { getSessionFromCookies } from "@/lib/auth/session";
 import { CreateProjectModal } from "@/components/projects/CreateProjectModal";
 import { ProjectCard } from "@/components/projects/ProjectCard";
 import { FolderKanban } from "lucide-react";
 
 async function ProjectsContent() {
-  const [projects, users, session] = await Promise.all([
+  const [projects, users, inviteableMembers, session] = await Promise.all([
     getProjectsAction().catch(() => []),
     getUsersAction().catch(() => []),
+    getWorkspaceMembersForInviteAction().catch(() => []),
     getSessionFromCookies(),
   ]);
 
-  const activeUsers = users.filter((u) => u.is_active);
+  const activeUsers = inviteableMembers.length > 0
+    ? inviteableMembers
+    : users.filter((u) => u.is_active);
   const developers = activeUsers.filter((u) => u.role === "DEVELOPER");
   const canManage =
     session?.user.role === "MANAGER" || session?.user.role === "SCRUM_MASTER";
@@ -57,6 +61,7 @@ async function ProjectsContent() {
               developers={developers}
               allUsers={activeUsers}
               canManage={canManage}
+              currentUserId={session?.user.id}
             />
           ))}
         </div>
