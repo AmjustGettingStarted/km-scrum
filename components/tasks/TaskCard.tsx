@@ -27,6 +27,13 @@ interface TaskCardProps {
       id: string;
       full_name: string;
     } | null;
+    collaborators?: {
+      user: {
+        id: string;
+        full_name: string;
+        username: string;
+      };
+    }[];
   };
   onOpenStatusModal?: (task: TaskCardProps["task"]) => void;
   dragHandle?: ReactNode;

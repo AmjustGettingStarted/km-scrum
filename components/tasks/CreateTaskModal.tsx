@@ -127,6 +127,33 @@ export function CreateTaskModal({
             </div>
           </div>
 
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-charcoal">
+              Invite Collaborators (Optional)
+            </label>
+            <div className="max-h-24 overflow-y-auto rounded-inputs border border-ash bg-paper-mist/30 p-2 space-y-1">
+              {developers.length === 0 ? (
+                <span className="text-[11px] text-fog italic">No developers available</span>
+              ) : (
+                developers.map((dev) => (
+                  <label
+                    key={dev.id}
+                    className="flex items-center gap-2 text-xs text-charcoal px-1 py-0.5 rounded hover:bg-canvas-white cursor-pointer select-none"
+                  >
+                    <input
+                      type="checkbox"
+                      name="inviteUserIds"
+                      value={dev.id}
+                      className="rounded border-ash"
+                    />
+                    <span>{dev.full_name}</span>
+                    <span className="text-[10px] text-fog">(@{dev.username})</span>
+                  </label>
+                ))
+              )}
+            </div>
+          </div>
+
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
               <label className="text-xs font-medium text-charcoal">Scheduled Date</label>

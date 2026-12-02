@@ -82,6 +82,10 @@ model User {
   led_projects         Project[]           @relation("ProjectLead")
   created_projects     Project[]           @relation("ProjectCreator")
   project_memberships  ProjectMember[]
+  task_collaborations  TaskCollaborator[]  @relation("TaskCollaborations")
+  sent_task_invites    TaskCollaborator[]  @relation("TaskInviter")
+  project_invites      ProjectInvite[]     @relation("ProjectInvitations")
+  sent_project_invites ProjectInvite[]     @relation("ProjectInviter")
 
   @@map("users")
 }
@@ -135,9 +139,33 @@ model Project {
   updated_at    DateTime        @updatedAt
 
   members       ProjectMember[]
+  invites       ProjectInvite[]
   tasks         Task[]
 
   @@map("projects")
+}
+
+enum InviteStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+}
+
+model ProjectInvite {
+  id            String       @id @default(uuid())
+  project_id    String
+  project       Project      @relation(fields: [project_id], references: [id], onDelete: Cascade)
+  user_id       String
+  user          User         @relation("ProjectInvitations", fields: [user_id], references: [id], onDelete: Cascade)
+  invited_by_id String
+  invited_by    User         @relation("ProjectInviter", fields: [invited_by_id], references: [id])
+  status        InviteStatus @default(PENDING)
+  responded_at  DateTime?
+  created_at    DateTime     @default(now())
+
+  @@unique([project_id, user_id])
+  @@index([user_id, status])
+  @@map("project_invites")
 }
 
 model ProjectMember {
@@ -177,12 +205,17 @@ model Task {
   is_carried_over Boolean         @default(false)
   carry_over_count Int            @default(0)
   carried_over_at DateTime?
+  parent_task_id  String?
+  parent_task     Task?           @relation("TaskCopies", fields: [parent_task_id], references: [id], onDelete: SetNull)
   created_at      DateTime        @default(now())
   updated_at      DateTime        @updatedAt
 
   status_history TaskStatusHistory[]
   attachments    Attachment[]
   activity_logs  ActivityLog[]
+  collaborators  TaskCollaborator[] @relation("TaskInvites")
+  copied_tasks   Task[]             @relation("TaskCopies")
+  cloned_from    TaskCollaborator[] @relation("ClonedTaskLink")
 
   @@index([assigned_to_id, scheduled_date])
   @@index([scheduled_date, status])
@@ -191,7 +224,27 @@ model Task {
   @@index([cycle_id, status])
   @@index([origin_cycle_id])
   @@index([project_id])
+  @@index([parent_task_id])
   @@map("tasks")
+}
+
+model TaskCollaborator {
+  id             String       @id @default(uuid())
+  task_id        String
+  task           Task         @relation("TaskInvites", fields: [task_id], references: [id], onDelete: Cascade)
+  user_id        String
+  user           User         @relation("TaskCollaborations", fields: [user_id], references: [id], onDelete: Cascade)
+  invited_by_id  String
+  invited_by     User         @relation("TaskInviter", fields: [invited_by_id], references: [id])
+  status         InviteStatus @default(PENDING)
+  cloned_task_id String?
+  cloned_task    Task?        @relation("ClonedTaskLink", fields: [cloned_task_id], references: [id], onDelete: SetNull)
+  responded_at   DateTime?
+  created_at     DateTime     @default(now())
+
+  @@unique([task_id, user_id])
+  @@index([user_id, status])
+  @@map("task_collaborators")
 }
 
 model TaskStatusHistory {

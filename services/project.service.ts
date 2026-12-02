@@ -51,6 +51,15 @@ export async function getProjectsAction() {
         },
         orderBy: { created_at: "asc" },
       },
+      invites: {
+        where: { status: "PENDING" },
+        include: {
+          user: {
+            select: { id: true, full_name: true, username: true, role: true },
+          },
+        },
+        orderBy: { created_at: "desc" },
+      },
       tasks: {
         where: { is_archived: false },
         select: {

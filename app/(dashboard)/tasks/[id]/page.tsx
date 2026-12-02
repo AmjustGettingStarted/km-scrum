@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { getTaskByIdAction } from "@/services/task.service";
 import { getUsersAction } from "@/services/user.service";
+import { getWorkspaceMembersForInviteAction } from "@/services/invite.service";
 import { getProjectOptionsAction } from "@/services/project.service";
 import { getSessionFromCookies } from "@/lib/auth/session";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
@@ -9,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { TaskHistoryTimeline } from "@/components/tasks/TaskHistoryTimeline";
 import { TaskAssigneeSelect } from "@/components/tasks/TaskAssigneeSelect";
 import { TaskProjectSelect } from "@/components/tasks/TaskProjectSelect";
+import { TaskCollaboratorsSection } from "@/components/tasks/TaskCollaboratorsSection";
 import { TaskDetailStatusButton } from "@/components/tasks/TaskDetailStatusButton";
 import { AttachmentUploader } from "@/components/files/AttachmentUploader";
 import { formatDate } from "@/lib/utils";
@@ -21,10 +23,11 @@ interface TaskDetailPageProps {
 
 async function TaskDetailContent({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [task, session, users, projects] = await Promise.all([
+  const [task, session, users, inviteableMembers, projects] = await Promise.all([
     getTaskByIdAction(id).catch(() => null),
     getSessionFromCookies(),
     getUsersAction().catch(() => []),
+    getWorkspaceMembersForInviteAction().catch(() => []),
     getProjectOptionsAction().catch(() => []),
   ]);
 
@@ -34,8 +37,15 @@ async function TaskDetailContent({ params }: { params: Promise<{ id: string }> }
 
   const canReassign =
     session?.user.role === "MANAGER" || session?.user.role === "SCRUM_MASTER";
+  const canManageCollaborators =
+    canReassign ||
+    task.assigned_to_id === session?.user.id ||
+    task.project?.lead_id === session?.user.id;
   const isDetailedHistory =
     session?.user.role === "MANAGER" || session?.user.role === "SCRUM_MASTER";
+  const activeUsers = inviteableMembers.length > 0
+    ? inviteableMembers
+    : users.filter((u) => u.is_active);
   const developers = users.filter((u) => u.role === "DEVELOPER" && u.is_active);
   const attachmentsCount = task.attachments?.length ?? 0;
 
@@ -63,6 +73,14 @@ async function TaskDetailContent({ params }: { params: Promise<{ id: string }> }
             <span className="font-mono text-base font-semibold text-charcoal">{task.task_code}</span>
             <Badge variant="outline">{task.status.replace("_", " ")}</Badge>
             <Badge variant={priorityVariant}>{task.priority}</Badge>
+            {task.parent_task && (
+              <Link
+                href={`/tasks/${task.parent_task.id}`}
+                className="text-xs font-medium text-electric-blue bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-tags hover:underline"
+              >
+                From {task.parent_task.task_code}
+              </Link>
+            )}
           </div>
 
           <TaskDetailStatusButton
@@ -157,6 +175,18 @@ async function TaskDetailContent({ params }: { params: Promise<{ id: string }> }
                 currentAssigneeName={task.assigned_to?.full_name ?? null}
                 developers={developers}
                 canReassign={canReassign}
+              />
+            </div>
+
+            <div className="border-t border-ash/60 pt-3">
+              <TaskCollaboratorsSection
+                taskId={task.id}
+                primaryAssigneeId={task.assigned_to?.id ?? null}
+                collaborators={task.collaborators ?? []}
+                projectMemberIds={task.project?.members?.map((m) => m.user_id) ?? []}
+                allUsers={activeUsers}
+                canManageInvites={canManageCollaborators}
+                currentUserId={session?.user.id}
               />
             </div>
 
