@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@prisma/client", ".prisma/client"],
   experimental: {
     agentFeedback: true,
+    proxyClientMaxBodySize: "160mb",
     serverActions: {
       bodySizeLimit: "150mb",
       allowedOrigins: [
