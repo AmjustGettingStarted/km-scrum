@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { ReviewRequestModal } from "@/components/requests/ReviewRequestModal";
 import { formatDate } from "@/lib/utils";
 import { calculateLeaveDurationDays, formatLeaveDuration } from "@/lib/leave-duration";
@@ -16,11 +17,13 @@ interface RequestsListViewProps {
 
 export function RequestsListView({ requests, userRole = "DEVELOPER" }: RequestsListViewProps) {
   const [activeTab, setActiveTab] = useState<"ALL" | "LEAVE" | "COMPLAINT" | "GENERAL">("ALL");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "PENDING" | "APPROVED" | "REJECTED">("ALL");
   const [selectedRequestForReview, setSelectedRequestForReview] = useState<any | null>(null);
 
   const filteredRequests = requests.filter((r) => {
-    if (activeTab === "ALL") return true;
-    return r.category === activeTab;
+    const matchesCategory = activeTab === "ALL" || r.category === activeTab;
+    const matchesStatus = statusFilter === "ALL" || r.status === statusFilter;
+    return matchesCategory && matchesStatus;
   });
 
   const canReview = userRole === "MANAGER" || userRole === "SCRUM_MASTER";
@@ -65,7 +68,7 @@ export function RequestsListView({ requests, userRole = "DEVELOPER" }: RequestsL
   return (
     <div className="space-y-4">
       {/* Tab Filter */}
-      <div className="flex items-center gap-2 border-b border-ash pb-3">
+      <div className="flex flex-wrap items-center gap-2 border-b border-ash pb-3">
         <button
           type="button"
           onClick={() => setActiveTab("ALL")}
@@ -113,6 +116,20 @@ export function RequestsListView({ requests, userRole = "DEVELOPER" }: RequestsL
           <LifeBuoy className="w-3.5 h-3.5 text-purple-600" />
           Tickets ({requests.filter((r) => r.category === "GENERAL").length})
         </button>
+        <div className="ml-auto flex items-center gap-2">
+          <span className="text-[11px] text-steel">Status</span>
+          <DropdownSelect
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+            aria-label="Filter requests by status"
+            className="h-8 min-w-32 text-xs"
+          >
+            <option value="ALL">All</option>
+            <option value="PENDING">Pending</option>
+            <option value="APPROVED">Approved</option>
+            <option value="REJECTED">Rejected</option>
+          </DropdownSelect>
+        </div>
       </div>
 
       {(activeTab === "ALL" || activeTab === "LEAVE") && currentYearLeaves.length > 0 && (
