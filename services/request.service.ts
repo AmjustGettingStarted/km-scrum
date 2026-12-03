@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getSessionFromCookies } from "@/lib/auth/session";
 import { logActivity } from "@/services/activity.service";
+import { calculateLeaveDurationDays, isLeaveCountingDay } from "@/lib/leave-duration";
 import {
   createLeaveSchema,
   createComplaintSchema,
@@ -59,12 +60,36 @@ export async function createLeaveRequestAction(
     leaveType: formData.get("leaveType"),
     startDate: formData.get("startDate"),
     endDate: formData.get("endDate"),
+    startDayPart: formData.get("startDayPart") || "FULL",
+    endDayPart: formData.get("endDayPart") || "FULL",
     reason: formData.get("reason"),
   };
 
   const parsed = createLeaveSchema.safeParse(raw);
   if (!parsed.success) {
     return { success: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
+  }
+
+  const endDayPart = parsed.data.endDate === parsed.data.startDate
+    ? parsed.data.startDayPart
+    : parsed.data.endDayPart;
+  const durationDays = calculateLeaveDurationDays(
+    parsed.data.startDate,
+    parsed.data.endDate,
+    parsed.data.startDayPart,
+    endDayPart
+  );
+  if (durationDays <= 0) {
+    return { success: false, error: "Leave dates must include at least one day other than Sunday" };
+  }
+
+  const startDate = new Date(`${parsed.data.startDate}T00:00:00.000Z`);
+  const endDate = new Date(`${parsed.data.endDate}T00:00:00.000Z`);
+  if (
+    (parsed.data.startDayPart !== "FULL" && !isLeaveCountingDay(startDate)) ||
+    (parsed.data.endDate !== parsed.data.startDate && parsed.data.endDayPart !== "FULL" && !isLeaveCountingDay(endDate))
+  ) {
+    return { success: false, error: "Half-day leave cannot fall on a Sunday" };
   }
 
   const reqCount = await prisma.request.count();
@@ -80,6 +105,9 @@ export async function createLeaveRequestAction(
       leave_type: parsed.data.leaveType,
       start_date: new Date(parsed.data.startDate),
       end_date: new Date(parsed.data.endDate),
+      start_day_part: parsed.data.startDayPart,
+      end_day_part: endDayPart,
+      duration_days: durationDays,
       status: "PENDING",
     },
   });
@@ -88,7 +116,7 @@ export async function createLeaveRequestAction(
     userId: session.user.id,
     activityType: "LEAVE_REQUESTED",
     requestId: createdReq.id,
-    description: `Applied for ${parsed.data.leaveType} leave (${parsed.data.startDate} to ${parsed.data.endDate})`,
+    description: `Applied for ${parsed.data.leaveType} leave (${parsed.data.startDate} to ${parsed.data.endDate}, ${durationDays} days)`,
     reason: parsed.data.reason,
   });
 
