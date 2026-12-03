@@ -5,6 +5,7 @@ import { createUserAction } from "@/services/user.service";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { Plus, UserPlus, AlertCircle } from "lucide-react";
 
 export function CreateUserModal() {
@@ -58,7 +59,7 @@ export function CreateUserModal() {
 
           <div className="space-y-1">
             <label className="text-xs font-medium text-charcoal">Role</label>
-            <select
+            <DropdownSelect
               name="role"
               className="flex h-9 w-full rounded-inputs border border-ash bg-canvas-white px-3 py-1.5 text-sm text-charcoal transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-midnight-ink"
               defaultValue="DEVELOPER"
@@ -66,7 +67,7 @@ export function CreateUserModal() {
               <option value="DEVELOPER">Developer (Contributor)</option>
               <option value="SCRUM_MASTER">Scrum Master (Leader)</option>
               <option value="MANAGER">Manager (Administrator)</option>
-            </select>
+            </DropdownSelect>
           </div>
 
           <div className="space-y-1">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { useRouter } from "next/navigation";
 import { updateTaskAction } from "@/services/task.service";
 
@@ -60,7 +61,7 @@ export function TaskProjectSelect({
 
   return (
     <div className="space-y-1">
-      <select
+      <DropdownSelect
         value={projectId}
         disabled={isSaving}
         onChange={(e) => handleChange(e.target.value)}
@@ -73,7 +74,7 @@ export function TaskProjectSelect({
             {p.name} ({p.code})
           </option>
         ))}
-      </select>
+      </DropdownSelect>
       {isSaving && <span className="text-[10px] text-fog block">Saving...</span>}
     </div>
   );

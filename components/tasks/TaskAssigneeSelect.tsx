@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { useRouter } from "next/navigation";
 import { updateTaskAction } from "@/services/task.service";
 import { UserPlus } from "lucide-react";
@@ -68,7 +69,7 @@ export function TaskAssigneeSelect({
         onClick={(e) => e.stopPropagation()}
       >
         <UserPlus className="w-3 h-3 text-fog shrink-0" />
-        <select
+        <DropdownSelect
           value={assigneeId}
           disabled={isSaving}
           onChange={(e) => handleChange(e.target.value)}
@@ -81,14 +82,14 @@ export function TaskAssigneeSelect({
               {dev.full_name}
             </option>
           ))}
-        </select>
+        </DropdownSelect>
       </div>
     );
   }
 
   return (
     <div className="space-y-1.5">
-      <select
+      <DropdownSelect
         value={assigneeId}
         disabled={isSaving}
         onChange={(e) => handleChange(e.target.value)}
@@ -101,7 +102,7 @@ export function TaskAssigneeSelect({
             {dev.full_name}
           </option>
         ))}
-      </select>
+      </DropdownSelect>
       {isSaving && <span className="text-[10px] text-fog block">Saving...</span>}
     </div>
   );

@@ -4,6 +4,7 @@ import { useState, useActionState, useEffect } from "react";
 import { createTaskAction } from "@/services/task.service";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Plus, KanbanSquare, AlertCircle } from "lucide-react";
@@ -58,7 +59,7 @@ export function CreateTaskModal({
 
           <div className="space-y-1">
             <label className="text-xs font-medium text-charcoal">Project</label>
-            <select
+            <DropdownSelect
               name="projectId"
               defaultValue=""
               className="flex h-9 w-full rounded-inputs border border-ash bg-canvas-white px-3 py-1.5 text-sm text-charcoal transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-midnight-ink"
@@ -69,7 +70,7 @@ export function CreateTaskModal({
                   {p.name} ({p.code})
                 </option>
               ))}
-            </select>
+            </DropdownSelect>
           </div>
 
           <div className="space-y-1">
@@ -97,7 +98,7 @@ export function CreateTaskModal({
             ) : (
               <div className="space-y-1">
                 <label className="text-xs font-medium text-charcoal">Assign Developer</label>
-                <select
+                <DropdownSelect
                   name="assignedToId"
                   className="flex h-9 w-full rounded-inputs border border-ash bg-canvas-white px-3 py-1.5 text-sm text-charcoal transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-midnight-ink"
                   defaultValue=""
@@ -108,13 +109,13 @@ export function CreateTaskModal({
                       {dev.full_name} ({dev.username})
                     </option>
                   ))}
-                </select>
+                </DropdownSelect>
               </div>
             )}
 
             <div className="space-y-1">
               <label className="text-xs font-medium text-charcoal">Priority</label>
-              <select
+              <DropdownSelect
                 name="priority"
                 className="flex h-9 w-full rounded-inputs border border-ash bg-canvas-white px-3 py-1.5 text-sm text-charcoal transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-midnight-ink"
                 defaultValue="MEDIUM"
@@ -123,7 +124,7 @@ export function CreateTaskModal({
                 <option value="HIGH">High</option>
                 <option value="MEDIUM">Medium</option>
                 <option value="LOW">Low</option>
-              </select>
+              </DropdownSelect>
             </div>
           </div>
 
