@@ -39,3 +39,20 @@ export const reviewRequestSchema = z.object({
   status: z.enum(["APPROVED", "REJECTED", "RESOLVED", "CLOSED"]),
   remarks: z.string().min(3, "Reviewer remarks are required (min 3 characters)"),
 });
+
+export const projectResourceUrlSchema = z.object({
+  projectId: z.string().uuid(),
+  resourceId: z.string().uuid().optional(),
+  environment: z.enum(["MAIN", "TEST"]),
+  title: z.string().trim().min(1).max(160),
+  description: z.string().trim().max(2000).optional().default(""),
+  url: z.string(),
+  username: z.string().optional().default(""),
+  password: z.string().optional().default(""),
+  credentialsVisibleToMembers: z.boolean().default(false),
+});
+
+export const deleteProjectResourceSchema = z.object({
+  resourceId: z.string().uuid(),
+  reason: z.string().trim().min(5, "Please provide a deletion reason (minimum 5 characters)").max(1000),
+});

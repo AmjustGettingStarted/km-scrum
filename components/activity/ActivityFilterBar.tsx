@@ -111,6 +111,12 @@ export function ActivityFilterBar({ users = [], isDeveloper = false }: ActivityF
               <optgroup label="Files & Attachments">
                 <option value="ATTACHMENT_UPLOADED">Files Uploaded</option>
               </optgroup>
+              <optgroup label="Projects & Resources">
+                <option value="PROJECTS">Project Resource Activity</option>
+                <option value="PROJECT_RESOURCE_CREATED">Resource Added / Uploaded</option>
+                <option value="PROJECT_RESOURCE_UPDATED">Resource Updated</option>
+                <option value="PROJECT_RESOURCE_DELETED">Resource Deleted</option>
+              </optgroup>
               <optgroup label="Requests & Leaves">
                 <option value="REQUESTS">All Requests & Leaves</option>
                 <option value="LEAVE_REQUESTED">Leave Applications</option>
