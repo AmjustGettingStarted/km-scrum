@@ -51,6 +51,12 @@ enum RequestStatus {
   CLOSED
 }
 
+enum LeaveDayPart {
+  FULL
+  FIRST_HALF
+  SECOND_HALF
+}
+
 enum CycleStatus {
   ACTIVE
   CLOSED
@@ -129,7 +135,7 @@ model Project {
   code          String          @unique
   name          String
   description   String?         @db.Text
-  color         String          @unique
+  color         String
   lead_id       String?
   lead          User?           @relation("ProjectLead", fields: [lead_id], references: [id], onDelete: SetNull)
   created_by_id String
@@ -290,6 +296,9 @@ model Request {
   leave_type       LeaveType?
   start_date       DateTime?       @db.Date
   end_date         DateTime?       @db.Date
+  start_day_part   LeaveDayPart?
+  end_day_part     LeaveDayPart?
+  duration_days    Float?
   status           RequestStatus   @default(PENDING)
   reviewed_by_id   String?
   reviewed_by      User?           @relation("RequestReviewer", fields: [reviewed_by_id], references: [id])

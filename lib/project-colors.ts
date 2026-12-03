@@ -11,6 +11,14 @@ export const PROJECT_COLOR_PALETTE: { hex: string; name: string }[] = [
   { hex: "#EA580C", name: "Orange" },
   { hex: "#0D9488", name: "Teal" },
   { hex: "#9333EA", name: "Purple" },
+  { hex: "#1D4ED8", name: "Royal Blue" },
+  { hex: "#0F766E", name: "Deep Teal" },
+  { hex: "#A21CAF", name: "Fuchsia" },
+  { hex: "#BE123C", name: "Ruby" },
+  { hex: "#B45309", name: "Caramel" },
+  { hex: "#4D7C0F", name: "Olive" },
+  { hex: "#475569", name: "Slate" },
+  { hex: "#7C2D12", name: "Rust" },
 ];
 
 export function pickNextUnusedColor(usedColors: string[]): string {
@@ -19,7 +27,5 @@ export function pickNextUnusedColor(usedColors: string[]): string {
     (c) => !normalized.has(c.hex.toUpperCase())
   );
   if (available) return available.hex;
-  // Fallback deterministic unique hex if >12 projects exist
-  const randomHue = (usedColors.length * 47) % 360;
-  return `hsl(${randomHue}, 65%, 45%)`;
+  return PROJECT_COLOR_PALETTE[0].hex;
 }
