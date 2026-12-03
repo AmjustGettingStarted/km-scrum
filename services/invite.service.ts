@@ -323,6 +323,7 @@ export async function inviteProjectMemberAction(projectId: string, targetUserId:
   );
 
   revalidatePath("/projects");
+  revalidatePath(`/projects/${projectId}`);
   return { success: true };
 }
 
@@ -384,6 +385,7 @@ export async function respondToProjectInviteAction(inviteId: string, accept: boo
   );
 
   revalidatePath("/projects");
+  revalidatePath(`/projects/${invite.project.id}`);
   return { success: true };
 }
 
@@ -408,6 +410,7 @@ export async function revokeProjectInviteAction(inviteId: string) {
 
   await prisma.projectInvite.delete({ where: { id: inviteId } });
   revalidatePath("/projects");
+  revalidatePath(`/projects/${invite.project.id}`);
   return { success: true };
 }
 
