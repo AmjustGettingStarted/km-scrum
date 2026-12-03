@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ReviewRequestModal } from "@/components/requests/ReviewRequestModal";
 import { formatDate } from "@/lib/utils";
+import { calculateLeaveDurationDays, formatLeaveDuration } from "@/lib/leave-duration";
 import { Palmtree, ShieldAlert, LifeBuoy } from "lucide-react";
 
 interface RequestsListViewProps {
@@ -23,6 +24,43 @@ export function RequestsListView({ requests, userRole = "DEVELOPER" }: RequestsL
   });
 
   const canReview = userRole === "MANAGER" || userRole === "SCRUM_MASTER";
+  const currentYear = new Date().getFullYear();
+  const currentYearLeaves = requests.filter(
+    (request) =>
+      request.category === "LEAVE" &&
+      request.start_date &&
+      new Date(request.start_date).getUTCFullYear() === currentYear
+  );
+
+  const getDuration = (request: any) => {
+    if (typeof request.duration_days === "number") return request.duration_days;
+    if (!request.start_date || !request.end_date) return 0;
+    return calculateLeaveDurationDays(
+      new Date(request.start_date).toISOString().slice(0, 10),
+      new Date(request.end_date).toISOString().slice(0, 10),
+      request.start_day_part ?? "FULL",
+      request.end_day_part ?? "FULL"
+    );
+  };
+
+  const getDayPartLabel = (part: string | null | undefined) =>
+    part === "FIRST_HALF" ? "First half (morning)" : part === "SECOND_HALF" ? "Second half (afternoon)" : "Full day";
+
+  const leaveTotalsByUser = currentYearLeaves.reduce<Record<string, { name: string; approved: number; pending: number }>>(
+    (totals, request) => {
+      const userId = request.user_id ?? request.user?.id ?? request.id;
+      totals[userId] ??= {
+        name: request.user?.full_name ?? "Team member",
+        approved: 0,
+        pending: 0,
+      };
+      const duration = getDuration(request);
+      if (request.status === "APPROVED") totals[userId].approved += duration;
+      if (request.status === "PENDING") totals[userId].pending += duration;
+      return totals;
+    },
+    {}
+  );
 
   return (
     <div className="space-y-4">
@@ -77,6 +115,21 @@ export function RequestsListView({ requests, userRole = "DEVELOPER" }: RequestsL
         </button>
       </div>
 
+      {(activeTab === "ALL" || activeTab === "LEAVE") && currentYearLeaves.length > 0 && (
+        <div className="rounded-cards border border-ash bg-paper-mist/30 px-4 py-3 text-xs">
+          <p className="font-semibold text-charcoal mb-2">Leave totals for {currentYear}</p>
+          <div className="flex flex-wrap gap-x-5 gap-y-2">
+            {Object.entries(leaveTotalsByUser).map(([userId, totals]) => (
+              <div key={userId} className="flex flex-wrap items-center gap-2">
+                <span className="font-medium text-charcoal">{totals.name}:</span>
+                <span className="text-emerald-800">Approved {formatLeaveDuration(totals.approved)}</span>
+                <span className="text-amber-800">Pending {formatLeaveDuration(totals.pending)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Requests Table */}
       <Card className="p-0 overflow-hidden">
         <table className="w-full text-left text-sm border-collapse">
@@ -119,6 +172,23 @@ export function RequestsListView({ requests, userRole = "DEVELOPER" }: RequestsL
                     </td>
                     <td className="py-3.5 px-4 max-w-sm">
                       <span className="font-medium text-charcoal block">{req.subject}</span>
+                      {req.category === "LEAVE" && req.start_date && req.end_date && (
+                        <>
+                          <p className="text-[11px] font-medium text-emerald-800 mt-0.5">
+                            {formatLeaveDuration(getDuration(req))} · {formatDate(req.start_date)}
+                            {new Date(req.start_date).getTime() !== new Date(req.end_date).getTime() &&
+                              ` – ${formatDate(req.end_date)}`}
+                          </p>
+                          {(req.start_day_part && req.start_day_part !== "FULL") ||
+                          (req.end_day_part && req.end_day_part !== "FULL") ? (
+                            <p className="text-[10px] text-steel">
+                              {new Date(req.start_date).getTime() === new Date(req.end_date).getTime()
+                                ? getDayPartLabel(req.start_day_part)
+                                : `Start: ${getDayPartLabel(req.start_day_part)} · End: ${getDayPartLabel(req.end_day_part)}`}
+                            </p>
+                          ) : null}
+                        </>
+                      )}
                       <p className="text-xs text-steel line-clamp-2 mt-0.5">{req.description}</p>
                       {req.reviewer_remarks && (
                         <div className="mt-1.5 p-1.5 rounded-inputs bg-paper-mist border border-ash/60 text-[11px] text-graphite">

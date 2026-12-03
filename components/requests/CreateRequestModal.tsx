@@ -8,13 +8,24 @@ import {
 } from "@/services/request.service";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  calculateLeaveDurationDays,
+  formatLeaveDuration,
+  type LeaveDayPart,
+} from "@/lib/leave-duration";
 import { Plus, Palmtree, ShieldAlert, LifeBuoy, AlertCircle } from "lucide-react";
 
 export function CreateRequestModal() {
+  const todayStr = new Date().toISOString().split("T")[0];
   const [open, setOpen] = useState(false);
   const [category, setCategory] = useState<"LEAVE" | "COMPLAINT" | "GENERAL">("LEAVE");
+  const [startDate, setStartDate] = useState(todayStr);
+  const [endDate, setEndDate] = useState(todayStr);
+  const [startDayPart, setStartDayPart] = useState<LeaveDayPart>("FULL");
+  const [endDayPart, setEndDayPart] = useState<LeaveDayPart>("FULL");
 
   const [leaveState, leaveAction, isLeavePending] = useActionState(createLeaveRequestAction, null);
   const [complaintState, complaintAction, isComplaintPending] = useActionState(createComplaintAction, null);
@@ -33,7 +44,8 @@ export function CreateRequestModal() {
 
   const isPending = isLeavePending || isComplaintPending || isGeneralPending;
 
-  const todayStr = new Date().toISOString().split("T")[0];
+  const durationDays = calculateLeaveDurationDays(startDate, endDate, startDayPart, endDayPart);
+  const invalidDateRange = Boolean(startDate && endDate && endDate < startDate);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -99,7 +111,7 @@ export function CreateRequestModal() {
           <form action={leaveAction} className="space-y-3 pt-1">
             <div className="space-y-1">
               <label className="text-xs font-medium text-charcoal">Leave Type</label>
-              <select
+              <DropdownSelect
                 name="leaveType"
                 className="flex h-9 w-full rounded-inputs border border-ash bg-canvas-white px-3 py-1.5 text-sm text-charcoal transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-midnight-ink"
                 defaultValue="CASUAL"
@@ -109,19 +121,99 @@ export function CreateRequestModal() {
                 <option value="ANNUAL">Annual Leave</option>
                 <option value="UNPAID">Unpaid Leave</option>
                 <option value="OTHER">Other</option>
-              </select>
+              </DropdownSelect>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
                 <label className="text-xs font-medium text-charcoal">Start Date</label>
-                <Input name="startDate" type="date" defaultValue={todayStr} required />
+                <Input
+                  name="startDate"
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  required
+                />
               </div>
               <div className="space-y-1">
                 <label className="text-xs font-medium text-charcoal">End Date</label>
-                <Input name="endDate" type="date" defaultValue={todayStr} required />
+                <Input
+                  name="endDate"
+                  type="date"
+                  value={endDate}
+                  min={startDate}
+                  onChange={(e) => {
+                    const nextEndDate = e.target.value;
+                    if (endDate === startDate && nextEndDate !== startDate) {
+                      setEndDayPart("FULL");
+                    }
+                    setEndDate(nextEndDate);
+                  }}
+                  required
+                />
               </div>
             </div>
+
+            {startDate === endDate ? (
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-charcoal">Day Portion</label>
+                <DropdownSelect
+                  name="startDayPart"
+                  value={startDayPart}
+                  onChange={(e) => {
+                    const part = e.target.value as LeaveDayPart;
+                    setStartDayPart(part);
+                    setEndDayPart(part);
+                  }}
+                  className="w-full h-9 text-sm"
+                >
+                  <option value="FULL">Full day</option>
+                  <option value="FIRST_HALF">First half (morning)</option>
+                  <option value="SECOND_HALF">Second half (afternoon)</option>
+                </DropdownSelect>
+                <input type="hidden" name="endDayPart" value={startDayPart} />
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-charcoal">Start Day Portion</label>
+                  <DropdownSelect
+                    name="startDayPart"
+                    value={startDayPart}
+                    onChange={(e) => setStartDayPart(e.target.value as LeaveDayPart)}
+                    className="w-full h-9 text-sm"
+                  >
+                    <option value="FULL">Full day</option>
+                    <option value="FIRST_HALF">First half (morning)</option>
+                    <option value="SECOND_HALF">Second half (afternoon)</option>
+                  </DropdownSelect>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-charcoal">End Day Portion</label>
+                  <DropdownSelect
+                    name="endDayPart"
+                    value={endDayPart}
+                    onChange={(e) => setEndDayPart(e.target.value as LeaveDayPart)}
+                    className="w-full h-9 text-sm"
+                  >
+                    <option value="FULL">Full day</option>
+                    <option value="FIRST_HALF">First half (morning)</option>
+                    <option value="SECOND_HALF">Second half (afternoon)</option>
+                  </DropdownSelect>
+                </div>
+              </div>
+            )}
+
+            {invalidDateRange && (
+              <p className="text-xs text-red-700" role="alert">
+                End date cannot be before the start date.
+              </p>
+            )}
+
+            <p className="text-xs text-steel">
+              Total duration: <strong className="text-charcoal">{formatLeaveDuration(durationDays)}</strong>
+              <span className="ml-1 text-fog">(Saturdays count; Sundays are excluded)</span>
+            </p>
 
             <div className="space-y-1">
               <label className="text-xs font-medium text-charcoal">Reason / Handover Note</label>
@@ -137,7 +229,7 @@ export function CreateRequestModal() {
               <Button type="button" variant="outline" size="sm" onClick={() => setOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit" variant="primary" size="sm" disabled={isPending}>
+              <Button type="submit" variant="primary" size="sm" disabled={isPending || invalidDateRange}>
                 {isPending ? "Submitting..." : "Apply for Leave"}
               </Button>
             </DialogFooter>

@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { ExportCsvModal } from "@/components/tasks/ExportCsvModal";
 import { formatDate } from "@/lib/utils";
 import { AlertTriangle, CheckCircle2, Clock, Check, UserCheck } from "lucide-react";
@@ -80,7 +81,7 @@ export function DailyPlanningView({ data }: DailyPlanningViewProps) {
               Assigned Tasks ({filteredTasks.length})
             </h3>
             <div className="flex items-center gap-2">
-              <select
+              <DropdownSelect
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value as TaskStatus | "ALL")}
                 aria-label="Filter by status"
@@ -91,7 +92,7 @@ export function DailyPlanningView({ data }: DailyPlanningViewProps) {
                     {opt.label}
                   </option>
                 ))}
-              </select>
+              </DropdownSelect>
             </div>
           </div>
 
@@ -230,7 +231,7 @@ export function DailyPlanningView({ data }: DailyPlanningViewProps) {
             Developer Workload Distribution
           </h3>
           <div className="flex items-center gap-2">
-            <select
+            <DropdownSelect
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as TaskStatus | "ALL")}
               aria-label="Filter by status"
@@ -241,7 +242,7 @@ export function DailyPlanningView({ data }: DailyPlanningViewProps) {
                   {opt.label}
                 </option>
               ))}
-            </select>
+            </DropdownSelect>
             {data.role === "MANAGER" && (
               <ExportCsvModal
                 tasks={teamExportTasks}
@@ -269,7 +270,7 @@ export function DailyPlanningView({ data }: DailyPlanningViewProps) {
                   </div>
                 </div>
 
-                <div>
+                <div className="flex flex-col items-end gap-1">
                   {item.hasNoTasks ? (
                     <span className="text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-tags">
                       No tasks scheduled
@@ -281,6 +282,12 @@ export function DailyPlanningView({ data }: DailyPlanningViewProps) {
                   ) : (
                     <span className="text-[11px] font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-tags">
                       {item.totalTasks} {item.totalTasks === 1 ? "task" : "tasks"}
+                    </span>
+                  )}
+                  {item.leaveFraction > 0 && (
+                    <span className="text-[10px] font-medium text-violet-800 bg-violet-50 border border-violet-200 px-2 py-0.5 rounded-tags">
+                      {item.leaveFraction === 0.5 ? "Half-day leave" : "On leave"}
+                      {item.leaveType ? ` · ${item.leaveType.toLowerCase()}` : ""}
                     </span>
                   )}
                 </div>
