@@ -6,11 +6,13 @@ import { useRouter } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DropdownSelect } from "@/components/ui/dropdown-select";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
 import { updateProjectTeamAction } from "@/services/project.service";
@@ -52,7 +54,7 @@ interface ProjectCardProps {
     invites?: { id: string; user: ProjectMemberUser }[];
     tasks: ProjectTaskItem[];
   };
-  developers: ProjectMemberUser[];
+  projectLeads: ProjectMemberUser[];
   allUsers: ProjectMemberUser[];
   canManage: boolean;
   currentUserId?: string;
@@ -60,7 +62,7 @@ interface ProjectCardProps {
 
 export function ProjectCard({
   project,
-  developers,
+  projectLeads,
   allUsers,
   canManage,
   currentUserId,
@@ -74,6 +76,9 @@ export function ProjectCard({
     project.members.map((m) => m.user.id)
   );
   const [leadId, setLeadId] = useState(project.lead?.id ?? "");
+  const [pendingLeadId, setPendingLeadId] = useState<string | null>(null);
+  const [isLeadConfirmOpen, setIsLeadConfirmOpen] = useState(false);
+  const [leadChangeError, setLeadChangeError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
   const canInviteMembers = canManage || project.lead?.id === currentUserId;
@@ -120,15 +125,30 @@ export function ProjectCard({
     }
   };
 
-  const handleLeadChange = async (nextLeadId: string) => {
-    setLeadId(nextLeadId);
+  const requestLeadChange = (nextLeadId: string) => {
+    if (nextLeadId === leadId) return;
+    setPendingLeadId(nextLeadId);
+    setLeadChangeError(null);
+    setIsLeadConfirmOpen(true);
+  };
+
+  const handleLeadChange = async () => {
+    if (pendingLeadId === null) return;
     setIsSaving(true);
+    setLeadChangeError(null);
     try {
-      await updateProjectTeamAction({
+      const result = await updateProjectTeamAction({
         projectId: project.id,
-        leadId: nextLeadId || null,
+        leadId: pendingLeadId || null,
         memberIds: project.members.map((m) => m.user.id),
       });
+      if (!result.success) {
+        setLeadChangeError(result.error ?? "Failed to change project lead");
+        return;
+      }
+      setLeadId(pendingLeadId);
+      setIsLeadConfirmOpen(false);
+      setPendingLeadId(null);
       router.refresh();
     } finally {
       setIsSaving(false);
@@ -218,20 +238,21 @@ export function ProjectCard({
               <span>Team Lead / Project Lead</span>
             </div>
             {canManage ? (
-              <select
+              <DropdownSelect
                 value={leadId}
                 disabled={isSaving}
-                onChange={(e) => handleLeadChange(e.target.value)}
+                onChange={(e) => requestLeadChange(e.target.value)}
                 aria-label="Project team lead"
                 className="w-full h-8 px-2 text-xs rounded-inputs border border-ash bg-canvas-white text-charcoal focus:outline-none focus:border-electric-blue cursor-pointer"
               >
                 <option value="">No Lead Assigned</option>
-                {developers.map((dev) => (
-                  <option key={dev.id} value={dev.id}>
-                    {dev.full_name} (@{dev.username})
+                {projectLeads.map((lead) => (
+                  <option key={lead.id} value={lead.id}>
+                    {lead.full_name} (@{lead.username}) —{" "}
+                    {lead.role === "SCRUM_MASTER" ? "Scrum Master" : "Developer"}
                   </option>
                 ))}
-              </select>
+              </DropdownSelect>
             ) : (
               <span className="text-steel block">
                 {project.lead ? project.lead.full_name : "No Lead Assigned"}
@@ -497,6 +518,59 @@ export function ProjectCard({
               disabled={isSaving}
             >
               {isSaving ? "Saving..." : "Save Members"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={isLeadConfirmOpen}
+        onOpenChange={(open) => {
+          if (!isSaving) {
+            setIsLeadConfirmOpen(open);
+            if (!open) setPendingLeadId(null);
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-base font-semibold">
+              Confirm project lead change
+            </DialogTitle>
+            <DialogDescription>
+              Change the lead for {project.name} to{" "}
+              {pendingLeadId
+                ? projectLeads.find((lead) => lead.id === pendingLeadId)?.full_name ?? "the selected user"
+                : "No Lead Assigned"}
+              ?
+            </DialogDescription>
+          </DialogHeader>
+          {leadChangeError && (
+            <p className="text-xs text-red-700" role="alert">
+              {leadChangeError}
+            </p>
+          )}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isSaving}
+              onClick={() => {
+                setIsLeadConfirmOpen(false);
+                setPendingLeadId(null);
+                setLeadChangeError(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={isSaving || pendingLeadId === null}
+              onClick={handleLeadChange}
+            >
+              {isSaving ? "Saving..." : "Confirm"}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -10,8 +10,19 @@ export async function getProjectOptionsAction() {
   const session = await getSessionFromCookies();
   if (!session) throw new Error("Not authenticated");
 
+  const whereClause =
+    session.user.role === "DEVELOPER"
+      ? {
+          is_active: true,
+          OR: [
+            { lead_id: session.user.id },
+            { members: { some: { user_id: session.user.id } } },
+          ],
+        }
+      : { is_active: true };
+
   return prisma.project.findMany({
-    where: { is_active: true },
+    where: whereClause,
     select: {
       id: true,
       code: true,
@@ -107,13 +118,7 @@ export async function createProjectAction(input: {
   });
   const usedColors = existingProjects.map((p) => p.color.toUpperCase());
 
-  let chosenColor = input.color?.trim() || pickNextUnusedColor(usedColors);
-  if (usedColors.includes(chosenColor.toUpperCase())) {
-    return {
-      success: false,
-      error: "Each project must have a unique color. Please pick an unused color.",
-    };
-  }
+  const chosenColor = input.color?.trim() || pickNextUnusedColor(usedColors);
 
   const memberSet = new Set(input.memberIds ?? []);
   if (input.leadId) {

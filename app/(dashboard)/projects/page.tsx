@@ -18,7 +18,9 @@ async function ProjectsContent() {
   const activeUsers = inviteableMembers.length > 0
     ? inviteableMembers
     : users.filter((u) => u.is_active);
-  const developers = activeUsers.filter((u) => u.role === "DEVELOPER");
+  const projectLeads = activeUsers.filter(
+    (u) => u.role === "DEVELOPER" || u.role === "SCRUM_MASTER"
+  );
   const canManage =
     session?.user.role === "MANAGER" || session?.user.role === "SCRUM_MASTER";
   const usedColors = projects.map((p) => p.color);
@@ -42,7 +44,7 @@ async function ProjectsContent() {
         {canManage && (
           <CreateProjectModal
             usedColors={usedColors}
-            developers={developers}
+            projectLeads={projectLeads}
             allUsers={activeUsers}
           />
         )}
@@ -58,7 +60,7 @@ async function ProjectsContent() {
             <ProjectCard
               key={project.id}
               project={project}
-              developers={developers}
+              projectLeads={projectLeads}
               allUsers={activeUsers}
               canManage={canManage}
               currentUserId={session?.user.id}

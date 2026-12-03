@@ -10,11 +10,18 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { createProjectAction } from "@/services/project.service";
 import { PROJECT_COLOR_PALETTE, pickNextUnusedColor } from "@/lib/project-colors";
-import { Plus, AlertCircle, Check } from "lucide-react";
+import { Plus, AlertCircle, Check, ChevronDown } from "lucide-react";
 
 interface UserOption {
   id: string;
@@ -25,13 +32,13 @@ interface UserOption {
 
 interface CreateProjectModalProps {
   usedColors: string[];
-  developers: UserOption[];
+  projectLeads: UserOption[];
   allUsers: UserOption[];
 }
 
 export function CreateProjectModal({
   usedColors,
-  developers,
+  projectLeads,
   allUsers,
 }: CreateProjectModalProps) {
   const router = useRouter();
@@ -132,50 +139,82 @@ export function CreateProjectModal({
             </div>
 
             <div className="space-y-1.5">
-              <label className="font-medium text-charcoal block">Unique Project Color</label>
-              <div className="flex flex-wrap gap-2">
-                {PROJECT_COLOR_PALETTE.map((swatch) => {
-                  const isUsed = normalizedUsed.has(swatch.hex.toUpperCase());
-                  const isSelected = color.toUpperCase() === swatch.hex.toUpperCase();
-                  return (
-                    <button
-                      key={swatch.hex}
-                      type="button"
-                      disabled={isUsed}
-                      onClick={() => setColor(swatch.hex)}
-                      title={isUsed ? `${swatch.name} (already in use)` : swatch.name}
-                      style={{ backgroundColor: swatch.hex }}
-                      className={`w-7 h-7 rounded-full flex items-center justify-center text-white transition-transform cursor-pointer ${
-                        isUsed
-                          ? "opacity-25 cursor-not-allowed"
-                          : isSelected
-                          ? "ring-2 ring-offset-2 ring-charcoal scale-110"
-                          : "hover:scale-105"
-                      }`}
-                    >
-                      {isSelected && <Check className="w-3.5 h-3.5" />}
-                    </button>
-                  );
-                })}
-              </div>
+              <label className="font-medium text-charcoal block" htmlFor="project-color">
+                Project Color
+              </label>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    id="project-color"
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="w-full justify-between text-xs font-normal"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span
+                        aria-hidden="true"
+                        className="w-4 h-4 rounded-full border border-black/10 shrink-0"
+                        style={{ backgroundColor: color }}
+                      />
+                      <span>{PROJECT_COLOR_PALETTE.find((swatch) => swatch.hex === color)?.name ?? "Custom color"}</span>
+                    </span>
+                    <ChevronDown className="h-3.5 w-3.5 shrink-0" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  side="bottom"
+                  align="start"
+                  sideOffset={4}
+                  avoidCollisions={false}
+                  className="z-[60] w-[var(--radix-dropdown-menu-trigger-width)] max-h-60 overflow-y-auto"
+                >
+                  {PROJECT_COLOR_PALETTE.map((swatch) => {
+                    const isUsed = normalizedUsed.has(swatch.hex.toUpperCase());
+                    const isSelected = color.toUpperCase() === swatch.hex.toUpperCase();
+                    return (
+                      <DropdownMenuItem
+                        key={swatch.hex}
+                        onSelect={() => setColor(swatch.hex)}
+                        className="gap-2 text-xs"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="h-3.5 w-3.5 shrink-0 rounded-full border border-black/10"
+                          style={{ backgroundColor: swatch.hex }}
+                        />
+                        <span className="flex-1">{swatch.name}</span>
+                        {isUsed && <span className="text-[10px] text-amber-700">Already in use</span>}
+                        {isSelected && <Check className="h-3.5 w-3.5" />}
+                      </DropdownMenuItem>
+                    );
+                  })}
+                </DropdownMenuContent>
+              </DropdownMenu>
+              {normalizedUsed.has(color.toUpperCase()) && (
+                <p className="text-[11px] text-amber-700">
+                  This color is already in use by another project.
+                </p>
+              )}
             </div>
 
             <div className="space-y-1">
               <label className="font-medium text-charcoal block">
-                Team Lead / Project Lead (Developer)
+                Team Lead / Project Lead
               </label>
-              <select
+              <DropdownSelect
                 value={leadId}
                 onChange={(e) => setLeadId(e.target.value)}
                 className="flex h-9 w-full rounded-inputs border border-ash bg-canvas-white px-3 py-1.5 text-xs text-charcoal focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-midnight-ink"
               >
                 <option value="">No Lead Selected</option>
-                {developers.map((dev) => (
-                  <option key={dev.id} value={dev.id}>
-                    {dev.full_name} (@{dev.username})
+                {projectLeads.map((lead) => (
+                  <option key={lead.id} value={lead.id}>
+                    {lead.full_name} (@{lead.username}) —{" "}
+                    {lead.role === "SCRUM_MASTER" ? "Scrum Master" : "Developer"}
                   </option>
                 ))}
-              </select>
+              </DropdownSelect>
             </div>
 
             <div className="space-y-1.5">
