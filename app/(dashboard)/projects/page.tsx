@@ -1,24 +1,16 @@
 import { Suspense } from "react";
 import { getProjectsAction } from "@/services/project.service";
-import { getUsersAction } from "@/services/user.service";
-import { getWorkspaceMembersForInviteAction } from "@/services/invite.service";
 import { getSessionFromCookies } from "@/lib/auth/session";
 import { CreateProjectModal } from "@/components/projects/CreateProjectModal";
 import { ProjectCard } from "@/components/projects/ProjectCard";
 import { FolderKanban } from "lucide-react";
 
 async function ProjectsContent() {
-  const [projects, users, inviteableMembers, session] = await Promise.all([
+  const [projects, session] = await Promise.all([
     getProjectsAction().catch(() => []),
-    getUsersAction().catch(() => []),
-    getWorkspaceMembersForInviteAction().catch(() => []),
     getSessionFromCookies(),
   ]);
 
-  const activeUsers = inviteableMembers.length > 0
-    ? inviteableMembers
-    : users.filter((u) => u.is_active);
-  const developers = activeUsers.filter((u) => u.role === "DEVELOPER");
   const canManage =
     session?.user.role === "MANAGER" || session?.user.role === "SCRUM_MASTER";
   const usedColors = projects.map((p) => p.color);
@@ -34,7 +26,7 @@ async function ProjectsContent() {
           <h1 className="text-2xl font-medium tracking-tight text-charcoal">Projects</h1>
           <p className="text-sm text-steel mt-0.5">
             {canManage
-              ? "Create projects, assign team leads & multi-project members, and monitor project-wise workload."
+              ? "Create projects and monitor project-wise workload. Manage each team from its project details page."
               : "Projects you lead or participate in across the workspace."}
           </p>
         </div>
@@ -42,8 +34,6 @@ async function ProjectsContent() {
         {canManage && (
           <CreateProjectModal
             usedColors={usedColors}
-            developers={developers}
-            allUsers={activeUsers}
           />
         )}
       </div>
@@ -58,10 +48,6 @@ async function ProjectsContent() {
             <ProjectCard
               key={project.id}
               project={project}
-              developers={developers}
-              allUsers={activeUsers}
-              canManage={canManage}
-              currentUserId={session?.user.id}
             />
           ))}
         </div>

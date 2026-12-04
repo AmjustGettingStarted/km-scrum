@@ -20,6 +20,9 @@ import {
   LogIn,
   Lock,
   ShieldAlert,
+  FolderKanban,
+  Upload,
+  Trash2,
 } from "lucide-react";
 import Link from "next/link";
 
@@ -82,6 +85,27 @@ export function ActivityLogsTable({ logs }: ActivityLogsTableProps) {
           <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-tags text-[10px] font-medium bg-rose-50 text-rose-700 border border-rose-200">
             <Archive className="w-3 h-3 shrink-0" />
             Archived
+          </span>
+        );
+      case "PROJECT_RESOURCE_CREATED":
+        return (
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-tags text-[10px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">
+            <Upload className="w-3 h-3 shrink-0" />
+            Resource Added / Uploaded
+          </span>
+        );
+      case "PROJECT_RESOURCE_UPDATED":
+        return (
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-tags text-[10px] font-medium bg-blue-50 text-blue-700 border border-blue-200">
+            <Edit3 className="w-3 h-3 shrink-0" />
+            Resource Updated
+          </span>
+        );
+      case "PROJECT_RESOURCE_DELETED":
+        return (
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-tags text-[10px] font-medium bg-rose-50 text-rose-700 border border-rose-200">
+            <Trash2 className="w-3 h-3 shrink-0" />
+            Resource Deleted
           </span>
         );
       case "ATTACHMENT_UPLOADED":
@@ -268,6 +292,13 @@ export function ActivityLogsTable({ logs }: ActivityLogsTableProps) {
                         className="inline-flex items-center gap-1 font-mono text-indigo-700 hover:underline bg-indigo-50/50 px-2 py-0.5 rounded border border-indigo-200 text-xs font-medium"
                       >
                         {log.request.request_code}
+                      </Link>
+                    ) : log.project ? (
+                      <Link
+                        href={`/projects/${log.project.id}`}
+                        className="inline-flex items-center gap-1 font-mono text-violet-700 hover:underline bg-violet-50/50 px-2 py-0.5 rounded border border-violet-200 text-xs font-medium"
+                      >
+                        <FolderKanban className="h-3 w-3" />{log.project.code}
                       </Link>
                     ) : (
                       <span className="text-fog font-mono">&mdash;</span>

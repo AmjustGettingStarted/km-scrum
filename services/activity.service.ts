@@ -9,6 +9,8 @@ export interface LogActivityParams {
   activityType: string;
   taskId?: string | null;
   requestId?: string | null;
+  projectId?: string | null;
+  projectResourceId?: string | null;
   description: string;
   previousValue?: string | null;
   newValue?: string | null;
@@ -27,6 +29,8 @@ export async function logActivity(
         activity_type: params.activityType,
         task_id: params.taskId ?? null,
         request_id: params.requestId ?? null,
+        project_id: params.projectId ?? null,
+        project_resource_id: params.projectResourceId ?? null,
         description: params.description,
         previous_value: params.previousValue ?? null,
         new_value: params.newValue ?? null,
@@ -81,6 +85,10 @@ export async function getActivityLogsAction(filters?: ActivityFilterOptions) {
       whereClause.activity_type = {
         in: ["USER_LOGGED_IN", "USER_LOGGED_OUT", "PASSWORD_CHANGED"],
       };
+    } else if (filters.activityType === "PROJECTS") {
+      whereClause.activity_type = {
+        in: ["PROJECT_RESOURCE_CREATED", "PROJECT_RESOURCE_UPDATED", "PROJECT_RESOURCE_DELETED"],
+      };
     } else {
       whereClause.activity_type = filters.activityType;
     }
@@ -107,6 +115,8 @@ export async function getActivityLogsAction(filters?: ActivityFilterOptions) {
       { task: { title: { contains: term, mode: "insensitive" } } },
       { request: { request_code: { contains: term, mode: "insensitive" } } },
       { request: { subject: { contains: term, mode: "insensitive" } } },
+      { project: { name: { contains: term, mode: "insensitive" } } },
+      { project_resource: { title: { contains: term, mode: "insensitive" } } },
       { user: { full_name: { contains: term, mode: "insensitive" } } },
       { user: { username: { contains: term, mode: "insensitive" } } },
     ];
@@ -123,6 +133,12 @@ export async function getActivityLogsAction(filters?: ActivityFilterOptions) {
       },
       request: {
         select: { id: true, request_code: true, subject: true, category: true },
+      },
+      project: {
+        select: { id: true, code: true, name: true },
+      },
+      project_resource: {
+        select: { id: true, title: true, environment: true, resource_type: true },
       },
     },
     orderBy: { created_at: "desc" },

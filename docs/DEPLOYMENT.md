@@ -80,6 +80,7 @@ Configure the following in **Settings &gt; Environment Variables**:
 |---|---|---|
 | `DATABASE_URL` | Neon PostgreSQL pooled URL | `postgresql://...neon.tech/neondb?sslmode=require` |
 | `SESSION_SECRET` | 32+ char high-entropy secret | `openssl rand -base64 32` output |
+| `PROJECT_CREDENTIALS_KEY` | Separate 32+ character random key for encrypting project URL credentials | Generate a dedicated random secret |
 | `R2_ACCOUNT_ID` | Cloudflare Account ID | `a1b2c3d4e5f6...` |
 | `R2_ACCESS_KEY_ID` | R2 Access Key | `2c8f...` |
 | `R2_SECRET_ACCESS_KEY` | R2 Secret Key | `9a1e...` |

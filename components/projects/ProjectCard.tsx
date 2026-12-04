@@ -1,25 +1,11 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog";
-import { updateProjectTeamAction } from "@/services/project.service";
-import {
-  inviteProjectMemberAction,
-  revokeProjectInviteAction,
-} from "@/services/invite.service";
-import { Crown, Users, ArrowRight, UserPlus, Clock, X, AlertCircle } from "lucide-react";
+import { ArrowRight, Crown, Users } from "lucide-react";
 import type { TaskStatus } from "@prisma/client";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+import { TASK_STATUS_META } from "@/lib/task-status-meta";
 
 interface ProjectMemberUser {
   id: string;
@@ -33,6 +19,7 @@ interface ProjectTaskItem {
   task_code: string;
   title: string;
   status: TaskStatus;
+  scheduled_date: Date | string;
   assigned_to: {
     id: string;
     full_name: string;
@@ -52,455 +39,109 @@ interface ProjectCardProps {
     invites?: { id: string; user: ProjectMemberUser }[];
     tasks: ProjectTaskItem[];
   };
-  developers: ProjectMemberUser[];
-  allUsers: ProjectMemberUser[];
-  canManage: boolean;
-  currentUserId?: string;
 }
 
-export function ProjectCard({
-  project,
-  developers,
-  allUsers,
-  canManage,
-  currentUserId,
-}: ProjectCardProps) {
-  const router = useRouter();
-  const [isMembersOpen, setIsMembersOpen] = useState(false);
-  const [isInviteOpen, setIsInviteOpen] = useState(false);
-  const [inviteUserIds, setInviteUserIds] = useState<string[]>([]);
-  const [inviteError, setInviteError] = useState<string | null>(null);
-  const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>(() =>
-    project.members.map((m) => m.user.id)
-  );
-  const [leadId, setLeadId] = useState(project.lead?.id ?? "");
-  const [isSaving, setIsSaving] = useState(false);
-
-  const canInviteMembers = canManage || project.lead?.id === currentUserId;
+export function ProjectCard({ project }: ProjectCardProps) {
   const pendingInvites = project.invites ?? [];
-  const memberAndPendingIds = new Set([
-    ...project.members.map((m) => m.user.id),
-    ...pendingInvites.map((i) => i.user.id),
-  ]);
-  const invitableUsers = allUsers.filter((u) => !memberAndPendingIds.has(u.id));
+  const todayTasks = project.tasks;
 
-  const toggleInviteUser = (uid: string) => {
-    setInviteUserIds((prev) =>
-      prev.includes(uid) ? prev.filter((id) => id !== uid) : [...prev, uid]
-    );
-  };
-
-  const handleSendProjectInvite = async () => {
-    if (inviteUserIds.length === 0) return;
-    setIsSaving(true);
-    setInviteError(null);
-    try {
-      for (const uid of inviteUserIds) {
-        const res = await inviteProjectMemberAction(project.id, uid);
-        if (!res.success) {
-          setInviteError(res.error ?? "Failed to send invite");
-          return;
-        }
-      }
-      setInviteUserIds([]);
-      setIsInviteOpen(false);
-      router.refresh();
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const handleRevokeInvite = async (inviteId: string) => {
-    setIsSaving(true);
-    try {
-      await revokeProjectInviteAction(inviteId);
-      router.refresh();
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const handleLeadChange = async (nextLeadId: string) => {
-    setLeadId(nextLeadId);
-    setIsSaving(true);
-    try {
-      await updateProjectTeamAction({
-        projectId: project.id,
-        leadId: nextLeadId || null,
-        memberIds: project.members.map((m) => m.user.id),
-      });
-      router.refresh();
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const handleSaveMembers = async () => {
-    setIsSaving(true);
-    try {
-      await updateProjectTeamAction({
-        projectId: project.id,
-        leadId: leadId || null,
-        memberIds: selectedMemberIds,
-      });
-      setIsMembersOpen(false);
-      router.refresh();
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const toggleMember = (userId: string) => {
-    setSelectedMemberIds((prev) =>
-      prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId]
-    );
-  };
-
-  const completedCount = project.tasks.filter(
-    (t) => t.status === "COMPLETED" || t.status === "RELEASED"
-  ).length;
-  const openCount = project.tasks.length - completedCount;
-
-  // Group project tasks by developer so managers can see what each developer is doing in this project
   const tasksByDev = new Map<string, { name: string; tasks: ProjectTaskItem[] }>();
-  for (const m of project.members) {
-    tasksByDev.set(m.user.id, { name: m.user.full_name, tasks: [] });
+  for (const { user } of project.members) {
+    tasksByDev.set(user.id, { name: user.full_name, tasks: [] });
   }
-  for (const t of project.tasks) {
-    const key = t.assigned_to?.id ?? "UNASSIGNED";
-    const name = t.assigned_to?.full_name ?? "Unassigned";
-    if (!tasksByDev.has(key)) {
-      tasksByDev.set(key, { name, tasks: [] });
-    }
-    tasksByDev.get(key)!.tasks.push(t);
+  for (const task of todayTasks) {
+    const id = task.assigned_to?.id ?? "UNASSIGNED";
+    const name = task.assigned_to?.full_name ?? "Unassigned";
+    if (!tasksByDev.has(id)) tasksByDev.set(id, { name, tasks: [] });
+    tasksByDev.get(id)!.tasks.push(task);
   }
 
   return (
-    <>
-      <Card className="p-0 overflow-hidden flex flex-col">
-        {/* Unique Colored Header Strip */}
-        <div className="h-2 w-full" style={{ backgroundColor: project.color }} />
-
-        <div className="p-4 space-y-4 flex-1 flex flex-col">
-          {/* Header */}
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <div className="flex items-center gap-2 mb-1">
-                <span
-                  className="inline-block w-2.5 h-2.5 rounded-full shrink-0"
-                  style={{ backgroundColor: project.color }}
-                />
-                <span className="font-mono text-xs font-semibold text-steel">
-                  {project.code}
-                </span>
-              </div>
-              <h3 className="text-base font-semibold text-charcoal leading-snug">
-                {project.name}
-              </h3>
-              {project.description && (
-                <p className="text-xs text-steel mt-1 line-clamp-2">
-                  {project.description}
-                </p>
-              )}
+    <Card className="flex flex-col overflow-hidden p-0">
+      <div className="h-2 w-full" style={{ backgroundColor: project.color }} />
+      <div className="flex flex-1 flex-col space-y-4 p-4">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <div className="mb-1 flex items-center gap-2">
+              <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: project.color }} />
+              <span className="font-mono text-xs font-semibold text-steel">{project.code}</span>
             </div>
-
-            <div className="text-right shrink-0 text-[11px]">
-              <Badge variant="outline" className="text-[10px]">
-                {openCount} open &bull; {completedCount} done
-              </Badge>
-            </div>
+            <h3 className="text-base font-semibold leading-snug text-charcoal">{project.name}</h3>
+            {project.description && <p className="mt-1 line-clamp-2 text-xs text-steel">{project.description}</p>}
           </div>
+          <Badge variant="outline" className="shrink-0 text-[10px]">{todayTasks.length} task{todayTasks.length === 1 ? "" : "s"} today</Badge>
+        </div>
 
-          {/* Team Lead Selector inside Card */}
-          <div className="p-2.5 rounded-cards bg-paper-mist/50 border border-ash/70 space-y-1.5 text-xs">
-            <div className="flex items-center gap-1.5 font-medium text-charcoal">
-              <Crown className="w-3.5 h-3.5 text-amber-600" />
-              <span>Team Lead / Project Lead</span>
+        <div className="space-y-3 rounded-cards border border-ash/70 bg-paper-mist/50 p-2.5 text-xs">
+          <div>
+            <div className="mb-1 flex items-center gap-1.5 font-medium text-charcoal">
+              <Crown className="h-3.5 w-3.5 text-amber-600" /> Team Lead
             </div>
-            {canManage ? (
-              <select
-                value={leadId}
-                disabled={isSaving}
-                onChange={(e) => handleLeadChange(e.target.value)}
-                aria-label="Project team lead"
-                className="w-full h-8 px-2 text-xs rounded-inputs border border-ash bg-canvas-white text-charcoal focus:outline-none focus:border-electric-blue cursor-pointer"
-              >
-                <option value="">No Lead Assigned</option>
-                {developers.map((dev) => (
-                  <option key={dev.id} value={dev.id}>
-                    {dev.full_name} (@{dev.username})
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <span className="text-steel block">
-                {project.lead ? project.lead.full_name : "No Lead Assigned"}
-              </span>
-            )}
+            <span className="text-steel">{project.lead?.full_name ?? "No Lead Assigned"}</span>
           </div>
-
-          {/* Members */}
-          <div className="space-y-1.5 text-xs">
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 font-medium text-steel">
-                <Users className="w-3.5 h-3.5" />
-                Members ({project.members.length})
-              </span>
-              <div className="flex items-center gap-2.5">
-                {canInviteMembers && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setInviteError(null);
-                      setInviteUserIds([]);
-                      setIsInviteOpen(true);
-                    }}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-electric-blue hover:underline cursor-pointer"
-                  >
-                    <UserPlus className="w-3 h-3" />
-                    Invite
-                  </button>
-                )}
-                {canManage && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedMemberIds(project.members.map((m) => m.user.id));
-                      setIsMembersOpen(true);
-                    }}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-steel hover:text-charcoal hover:underline cursor-pointer"
-                  >
-                    Manage
-                  </button>
-                )}
-              </div>
+          <div>
+            <div className="mb-1 flex items-center gap-1.5 font-medium text-steel">
+              <Users className="h-3.5 w-3.5" /> Members ({project.members.length})
             </div>
             <div className="flex flex-wrap gap-1.5">
               {project.members.length === 0 && pendingInvites.length === 0 ? (
-                <span className="text-[11px] text-fog italic">No members assigned yet</span>
+                <span className="text-[11px] italic text-fog">No members assigned yet</span>
               ) : (
                 <>
                   {project.members.map(({ user }) => (
-                    <span
-                      key={user.id}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-tags bg-paper-mist border border-ash text-[11px] text-charcoal"
-                    >
-                      {project.lead?.id === user.id && (
-                        <Crown className="w-2.5 h-2.5 text-amber-600" />
-                      )}
+                    <span key={user.id} className="rounded-tags border border-ash bg-canvas-white px-2 py-0.5 text-[11px] text-charcoal">
                       {user.full_name}
                     </span>
                   ))}
-                  {pendingInvites.map((inv) => (
-                    <span
-                      key={inv.id}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-tags bg-amber-50 border border-amber-200 text-[11px] text-amber-800"
-                    >
-                      <Clock className="w-2.5 h-2.5 text-amber-600" />
-                      {inv.user.full_name} (Pending)
-                      {canInviteMembers && (
-                        <button
-                          type="button"
-                          onClick={() => handleRevokeInvite(inv.id)}
-                          title="Revoke invite"
-                          className="ml-0.5 hover:text-red-600 cursor-pointer"
-                        >
-                          <X className="w-2.5 h-2.5" />
-                        </button>
-                      )}
+                  {pendingInvites.map((invite) => (
+                    <span key={invite.id} className="rounded-tags border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] text-amber-800">
+                      {invite.user.full_name} (Pending)
                     </span>
                   ))}
                 </>
               )}
             </div>
           </div>
-
-          {/* Project-wise Developer Work Breakdown */}
-          <div className="border-t border-ash/60 pt-3 space-y-2 flex-1">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-steel block">
-              Developer Work in Project
-            </span>
-            {project.tasks.length === 0 ? (
-              <p className="text-xs text-fog italic">No tasks created in this project yet.</p>
-            ) : (
-              <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-                {Array.from(tasksByDev.entries()).map(([devId, group]) =>
-                  group.tasks.length === 0 ? null : (
-                    <div
-                      key={devId}
-                      className="p-2 rounded-inputs bg-paper-mist/40 border border-ash/50 space-y-1"
-                    >
-                      <div className="text-[11px] font-semibold text-charcoal flex items-center justify-between">
-                        <span>{group.name}</span>
-                        <span className="text-fog font-normal">
-                          {group.tasks.length} task{group.tasks.length === 1 ? "" : "s"}
-                        </span>
-                      </div>
-                      {group.tasks.slice(0, 4).map((t) => (
-                        <div
-                          key={t.id}
-                          className="flex items-center justify-between gap-2 text-[11px]"
-                        >
-                          <Link
-                            href={`/tasks/${t.id}`}
-                            className="truncate text-steel hover:text-electric-blue hover:underline"
-                          >
-                            <span className="font-mono font-semibold text-charcoal mr-1">
-                              {t.task_code}
-                            </span>
-                            {t.title}
-                          </Link>
-                          <Badge variant="outline" className="text-[9px] px-1.5 py-0 shrink-0">
-                            {t.status.replace("_", " ")}
-                          </Badge>
-                        </div>
-                      ))}
-                    </div>
-                  )
-                )}
-              </div>
-            )}
-          </div>
-
-          <div className="pt-2 border-t border-ash/60 flex justify-end">
-            <Link
-              href={`/tasks?project=${project.id}`}
-              className="inline-flex items-center gap-1 text-xs font-medium text-electric-blue hover:underline"
-            >
-              View Project Tasks
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
         </div>
-      </Card>
 
-      {/* Invite Member Modal */}
-      <Dialog open={isInviteOpen} onOpenChange={setIsInviteOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="text-base font-semibold">
-              Invite Member to {project.name}
-            </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-3 py-2 text-xs">
-            {inviteError && (
-              <div className="p-2.5 rounded-inputs bg-red-50 border border-red-200 text-red-800 flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
-                <span>{inviteError}</span>
-              </div>
-            )}
-            <p className="text-steel">
-              Send project invites ({inviteUserIds.length} selected). They can accept or decline from their notification bell.
-            </p>
-            <div className="max-h-56 overflow-y-auto border border-ash rounded-cards p-2 space-y-1 bg-paper-mist/30">
-              {invitableUsers.length === 0 ? (
-                <p className="text-[11px] text-fog italic py-2 text-center">
-                  All workspace members are already in or invited to this project.
-                </p>
-              ) : (
-                invitableUsers.map((u) => (
-                  <label
-                    key={u.id}
-                    className="flex items-center justify-between px-2 py-1.5 rounded hover:bg-canvas-white cursor-pointer select-none"
-                  >
-                    <span className="flex items-center gap-2 text-charcoal">
-                      <input
-                        type="checkbox"
-                        checked={inviteUserIds.includes(u.id)}
-                        onChange={() => toggleInviteUser(u.id)}
-                        className="rounded border-ash"
-                      />
-                      <span>{u.full_name}</span>
-                      <span className="text-[10px] text-fog">(@{u.username})</span>
-                    </span>
-                    <span className="text-[10px] text-fog uppercase">
-                      {u.role.replace("_", " ")}
-                    </span>
-                  </label>
-                ))
-              )}
+        <div className="flex-1 space-y-2 border-t border-ash/60 pt-3">
+          <span className="block text-[11px] font-semibold uppercase tracking-wider text-steel">Today&apos;s Developer Work</span>
+          {todayTasks.length === 0 ? (
+            <p className="text-xs italic text-fog">No tasks scheduled for today.</p>
+          ) : (
+            <div className="max-h-48 space-y-2 overflow-y-auto pr-1">
+              {Array.from(tasksByDev.entries()).map(([developerId, group]) => group.tasks.length === 0 ? null : (
+                <div key={developerId} className="space-y-1 rounded-inputs border border-ash/50 bg-paper-mist/40 p-2">
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-charcoal">
+                    <span>{group.name}</span>
+                    <span className="font-normal text-fog">{group.tasks.length} task{group.tasks.length === 1 ? "" : "s"}</span>
+                  </div>
+                  {group.tasks.map((task) => (
+                    <div key={task.id} className="flex items-center justify-between gap-2 text-[11px]">
+                      <Link href={`/tasks/${task.id}`} className="truncate text-steel hover:text-electric-blue hover:underline">
+                        <span className="mr-1 font-mono font-semibold text-charcoal">{task.task_code}</span>{task.title}
+                      </Link>
+                      <Badge variant="outline" className="inline-flex shrink-0 items-center gap-1 px-1.5 py-0 text-[9px]">
+                        <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${TASK_STATUS_META[task.status].accentColor}`} />
+                        {TASK_STATUS_META[task.status].label}
+                      </Badge>
+                    </div>
+                  ))}
+                </div>
+              ))}
             </div>
-          </div>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setIsInviteOpen(false)}
-              disabled={isSaving}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="primary"
-              size="sm"
-              onClick={handleSendProjectInvite}
-              disabled={isSaving || inviteUserIds.length === 0}
-            >
-              {isSaving
-                ? "Sending..."
-                : `Send Invite${inviteUserIds.length > 1 ? `s (${inviteUserIds.length})` : ""}`}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          )}
+        </div>
 
-      {/* Manage Members Modal */}
-      <Dialog open={isMembersOpen} onOpenChange={setIsMembersOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="text-base font-semibold">
-              Manage Members — {project.name}
-            </DialogTitle>
-          </DialogHeader>
-          <div className="max-h-64 overflow-y-auto border border-ash rounded-cards p-2 space-y-1 text-xs bg-paper-mist/30">
-            {allUsers.map((u) => {
-              const checked = selectedMemberIds.includes(u.id) || leadId === u.id;
-              return (
-                <label
-                  key={u.id}
-                  className="flex items-center justify-between px-2 py-1.5 rounded hover:bg-canvas-white cursor-pointer select-none"
-                >
-                  <span className="flex items-center gap-2 text-charcoal">
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      disabled={leadId === u.id}
-                      onChange={() => toggleMember(u.id)}
-                      className="rounded border-ash"
-                    />
-                    <span>{u.full_name}</span>
-                  </span>
-                  <span className="text-[10px] text-fog uppercase">
-                    {u.role.replace("_", " ")}
-                  </span>
-                </label>
-              );
-            })}
-          </div>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setIsMembersOpen(false)}
-              disabled={isSaving}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="primary"
-              size="sm"
-              onClick={handleSaveMembers}
-              disabled={isSaving}
-            >
-              {isSaving ? "Saving..." : "Save Members"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
+        <div className="flex items-center justify-between gap-3 border-t border-ash/60 pt-2">
+          <Link href={`/tasks?project=${project.id}`} className="inline-flex items-center gap-1 text-xs font-medium text-electric-blue hover:underline">
+            View Project Tasks <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+          <Link href={`/projects/${project.id}`} className="inline-flex items-center gap-1 text-xs font-medium text-electric-blue hover:underline">
+            Open Project <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+      </div>
+    </Card>
   );
 }

@@ -51,6 +51,12 @@ enum RequestStatus {
   CLOSED
 }
 
+enum LeaveDayPart {
+  FULL
+  FIRST_HALF
+  SECOND_HALF
+}
+
 enum CycleStatus {
   ACTIVE
   CLOSED
@@ -82,6 +88,7 @@ model User {
   led_projects         Project[]           @relation("ProjectLead")
   created_projects     Project[]           @relation("ProjectCreator")
   project_memberships  ProjectMember[]
+  created_project_resources ProjectResource[] @relation("ProjectResourceCreator")
   task_collaborations  TaskCollaborator[]  @relation("TaskCollaborations")
   sent_task_invites    TaskCollaborator[]  @relation("TaskInviter")
   project_invites      ProjectInvite[]     @relation("ProjectInvitations")
@@ -129,7 +136,7 @@ model Project {
   code          String          @unique
   name          String
   description   String?         @db.Text
-  color         String          @unique
+  color         String
   lead_id       String?
   lead          User?           @relation("ProjectLead", fields: [lead_id], references: [id], onDelete: SetNull)
   created_by_id String
@@ -141,6 +148,8 @@ model Project {
   members       ProjectMember[]
   invites       ProjectInvite[]
   tasks         Task[]
+  resources     ProjectResource[]
+  activity_logs ActivityLog[]
 
   @@map("projects")
 }
@@ -179,6 +188,42 @@ model ProjectMember {
   @@unique([project_id, user_id])
   @@index([user_id])
   @@map("project_members")
+}
+
+enum ProjectResourceType {
+  URL
+  APK
+}
+
+enum ProjectResourceEnvironment {
+  MAIN
+  TEST
+}
+
+model ProjectResource {
+  id                            String                     @id @default(uuid())
+  project_id                    String
+  project                       Project                    @relation(fields: [project_id], references: [id], onDelete: Cascade)
+  resource_type                 ProjectResourceType
+  environment                   ProjectResourceEnvironment
+  title                         String
+  description                   String?                    @db.Text
+  url                           String?                    @db.Text
+  file_key                      String?                    @unique
+  file_name                     String?
+  file_size                     BigInt?
+  mime_type                     String?
+  credentials_ciphertext        String?                    @db.Text
+  credentials_visible_to_members Boolean                   @default(false)
+  created_by_id                 String
+  created_by                    User                       @relation("ProjectResourceCreator", fields: [created_by_id], references: [id])
+  created_at                    DateTime                   @default(now())
+  updated_at                    DateTime                   @updatedAt
+  activity_logs                 ActivityLog[]
+
+  @@index([project_id, environment, resource_type])
+  @@index([created_by_id])
+  @@map("project_resources")
 }
 
 model Task {
@@ -290,6 +335,9 @@ model Request {
   leave_type       LeaveType?
   start_date       DateTime?       @db.Date
   end_date         DateTime?       @db.Date
+  start_day_part   LeaveDayPart?
+  end_day_part     LeaveDayPart?
+  duration_days    Float?
   status           RequestStatus   @default(PENDING)
   reviewed_by_id   String?
   reviewed_by      User?           @relation("RequestReviewer", fields: [reviewed_by_id], references: [id])
@@ -332,6 +380,10 @@ model ActivityLog {
   task           Task?    @relation(fields: [task_id], references: [id], onDelete: SetNull)
   request_id     String?
   request        Request? @relation(fields: [request_id], references: [id], onDelete: SetNull)
+  project_id     String?
+  project        Project? @relation(fields: [project_id], references: [id], onDelete: SetNull)
+  project_resource_id String?
+  project_resource ProjectResource? @relation(fields: [project_resource_id], references: [id], onDelete: SetNull)
   description    String   @db.Text
   previous_value String?  @db.Text
   new_value      String?  @db.Text
@@ -344,6 +396,8 @@ model ActivityLog {
   @@index([activity_type, created_at(sort: Desc)])
   @@index([task_id])
   @@index([request_id])
+  @@index([project_id, created_at(sort: Desc)])
+  @@index([project_resource_id])
   @@map("activity_logs")
 }
 

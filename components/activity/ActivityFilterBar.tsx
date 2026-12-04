@@ -4,6 +4,7 @@ import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { Search, Filter, X, Calendar, User, Activity } from "lucide-react";
 
 interface ActivityFilterBarProps {
@@ -74,7 +75,7 @@ export function ActivityFilterBar({ users = [], isDeveloper = false }: ActivityF
           {!isDeveloper && users.length > 0 && (
             <div className="flex items-center gap-1.5">
               <User className="w-3.5 h-3.5 text-steel" />
-              <select
+              <DropdownSelect
                 value={currentUser}
                 onChange={(e) => updateFilters({ user: e.target.value })}
                 className="h-9 rounded-inputs border border-ash bg-canvas-white px-2.5 text-xs text-charcoal focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-midnight-ink"
@@ -85,14 +86,14 @@ export function ActivityFilterBar({ users = [], isDeveloper = false }: ActivityF
                     {u.full_name} ({u.role})
                   </option>
                 ))}
-              </select>
+              </DropdownSelect>
             </div>
           )}
 
           {/* Activity Type selector */}
           <div className="flex items-center gap-1.5">
             <Activity className="w-3.5 h-3.5 text-steel" />
-            <select
+            <DropdownSelect
               value={currentType}
               onChange={(e) => updateFilters({ type: e.target.value })}
               className="h-9 rounded-inputs border border-ash bg-canvas-white px-2.5 text-xs text-charcoal focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-midnight-ink"
@@ -110,6 +111,12 @@ export function ActivityFilterBar({ users = [], isDeveloper = false }: ActivityF
               <optgroup label="Files & Attachments">
                 <option value="ATTACHMENT_UPLOADED">Files Uploaded</option>
               </optgroup>
+              <optgroup label="Projects & Resources">
+                <option value="PROJECTS">Project Resource Activity</option>
+                <option value="PROJECT_RESOURCE_CREATED">Resource Added / Uploaded</option>
+                <option value="PROJECT_RESOURCE_UPDATED">Resource Updated</option>
+                <option value="PROJECT_RESOURCE_DELETED">Resource Deleted</option>
+              </optgroup>
               <optgroup label="Requests & Leaves">
                 <option value="REQUESTS">All Requests & Leaves</option>
                 <option value="LEAVE_REQUESTED">Leave Applications</option>
@@ -122,7 +129,7 @@ export function ActivityFilterBar({ users = [], isDeveloper = false }: ActivityF
                 <option value="USER_LOGGED_IN">User Logins</option>
                 <option value="PASSWORD_CHANGED">Password Changes</option>
               </optgroup>
-            </select>
+            </DropdownSelect>
           </div>
 
           {/* Date picker */}

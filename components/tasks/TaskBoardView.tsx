@@ -26,15 +26,16 @@ import { StatusChangeModal } from "@/components/tasks/StatusChangeModal";
 import { ExportCsvModal } from "@/components/tasks/ExportCsvModal";
 import { TaskFilterModal } from "@/components/tasks/TaskFilterModal";
 import { reorderTaskAction } from "@/services/task.service";
+import { TASK_STATUS_META } from "@/lib/task-status-meta";
 import type { TaskPriority, TaskStatus } from "@prisma/client";
 
 const COLUMNS: { key: TaskStatus; label: string; accentColor: string }[] = [
-  { key: "TO_DO", label: "To Do", accentColor: "bg-steel" },
-  { key: "PENDING", label: "Pending", accentColor: "bg-amber-500" },
-  { key: "IN_PROGRESS", label: "In Progress", accentColor: "bg-electric-blue" },
-  { key: "COMPLETED", label: "Completed", accentColor: "bg-emerald-600" },
-  { key: "TESTING", label: "Testing", accentColor: "bg-purple-600" },
-  { key: "RELEASED", label: "Released", accentColor: "bg-indigo-600" },
+  { key: "TO_DO", ...TASK_STATUS_META.TO_DO },
+  { key: "PENDING", ...TASK_STATUS_META.PENDING },
+  { key: "IN_PROGRESS", ...TASK_STATUS_META.IN_PROGRESS },
+  { key: "COMPLETED", ...TASK_STATUS_META.COMPLETED },
+  { key: "TESTING", ...TASK_STATUS_META.TESTING },
+  { key: "RELEASED", ...TASK_STATUS_META.RELEASED },
 ];
 
 export interface BoardTask {

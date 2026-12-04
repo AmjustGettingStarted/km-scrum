@@ -9,6 +9,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { Filter } from "lucide-react";
 import type { TaskStatus } from "@prisma/client";
 
@@ -120,7 +121,7 @@ export function TaskFilterModal({
               <label className="text-[11px] font-semibold uppercase tracking-wider text-steel block">
                 Project
               </label>
-              <select
+              <DropdownSelect
                 value={selectedProjectId}
                 onChange={(e) => onChangeProjectId(e.target.value)}
                 aria-label="Filter by project"
@@ -133,7 +134,7 @@ export function TaskFilterModal({
                     {p.name} ({p.code})
                   </option>
                 ))}
-              </select>
+              </DropdownSelect>
             </div>
 
             {/* Employee Selection */}
@@ -142,7 +143,7 @@ export function TaskFilterModal({
                 <label className="text-[11px] font-semibold uppercase tracking-wider text-steel block">
                   Employee
                 </label>
-                <select
+                <DropdownSelect
                   value={selectedEmployeeId}
                   onChange={(e) => onChangeEmployeeId(e.target.value)}
                   aria-label="Filter by employee"
@@ -155,7 +156,7 @@ export function TaskFilterModal({
                       {dev.full_name}
                     </option>
                   ))}
-                </select>
+                </DropdownSelect>
               </div>
             )}
           </div>

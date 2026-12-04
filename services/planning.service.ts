@@ -3,6 +3,7 @@
 import { prisma } from "@/lib/prisma";
 import { getSessionFromCookies } from "@/lib/auth/session";
 import { getMonthBounds, getWorkingDaysInMonth } from "@/lib/cycle-utils";
+import { leaveDayPartForDate, type LeaveDayPart } from "@/lib/leave-duration";
 import type { Prisma, TaskPriority, TaskStatus } from "@prisma/client";
 
 export interface DeveloperWorkloadItem {
@@ -29,6 +30,7 @@ export interface DeveloperWorkloadItem {
   isOverloaded: boolean;
   hasNoTasks: boolean;
   isOnLeave: boolean;
+  leaveFraction: number;
   leaveType?: string | null;
 }
 
@@ -103,13 +105,34 @@ export async function getDailyPlanningDataAction(dateStr?: string) {
       select: {
         user_id: true,
         leave_type: true,
+        start_date: true,
+        end_date: true,
+        start_day_part: true,
+        end_day_part: true,
       },
     }),
   ]);
 
   const workloadByDeveloper: DeveloperWorkloadItem[] = activeDevelopers.map((dev) => {
     const devTasks = scheduledTasks.filter((t) => t.assigned_to_id === dev.id);
-    const leave = approvedLeaves.find((l) => l.user_id === dev.id);
+    const devLeaves = approvedLeaves.filter((leave) => leave.user_id === dev.id);
+    const leaveParts = devLeaves.map((leave) =>
+      leaveDayPartForDate(
+        targetDateStr,
+        leave.start_date!.toISOString().slice(0, 10),
+        leave.end_date!.toISOString().slice(0, 10),
+        leave.start_day_part as LeaveDayPart | null,
+        leave.end_day_part as LeaveDayPart | null
+      )
+    );
+    const leaveFraction = leaveParts.includes("FULL")
+      ? 1
+      : leaveParts.includes("FIRST_HALF") && leaveParts.includes("SECOND_HALF")
+      ? 1
+      : leaveParts.length > 0
+      ? 0.5
+      : 0;
+    const leave = devLeaves[0];
 
     const devTasksWithOverdue = devTasks.map((t) => ({
       id: t.id,
@@ -140,7 +163,8 @@ export async function getDailyPlanningDataAction(dateStr?: string) {
       testingTasks: testing,
       isOverloaded: total >= 5,
       hasNoTasks: total === 0,
-      isOnLeave: Boolean(leave),
+      isOnLeave: leaveFraction === 1,
+      leaveFraction,
       leaveType: leave?.leave_type ?? null,
     };
   });

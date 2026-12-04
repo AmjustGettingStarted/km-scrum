@@ -5,6 +5,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { reviewRequestAction } from "@/services/request.service";
+import { calculateLeaveDurationDays, formatLeaveDuration } from "@/lib/leave-duration";
+import { formatDate } from "@/lib/utils";
 import type { RequestStatus } from "@prisma/client";
 
 interface ReviewRequestModalProps {
@@ -14,6 +16,12 @@ interface ReviewRequestModalProps {
     subject: string;
     category: string;
     user: { full_name: string };
+    leave_type?: string | null;
+    start_date?: Date | string | null;
+    end_date?: Date | string | null;
+    start_day_part?: "FULL" | "FIRST_HALF" | "SECOND_HALF" | null;
+    end_day_part?: "FULL" | "FIRST_HALF" | "SECOND_HALF" | null;
+    duration_days?: number | null;
   } | null;
   isOpen: boolean;
   onClose: () => void;
@@ -47,6 +55,16 @@ export function ReviewRequestModal({ request, isOpen, onClose }: ReviewRequestMo
   };
 
   const isLeave = request.category === "LEAVE";
+  const leaveDuration = request.duration_days ?? (
+    request.start_date && request.end_date
+      ? calculateLeaveDurationDays(
+          new Date(request.start_date).toISOString().slice(0, 10),
+          new Date(request.end_date).toISOString().slice(0, 10),
+          request.start_day_part ?? "FULL",
+          request.end_day_part ?? "FULL"
+        )
+      : null
+  );
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
@@ -59,6 +77,22 @@ export function ReviewRequestModal({ request, isOpen, onClose }: ReviewRequestMo
           <p className="text-xs text-steel">
             Submitted by <strong>{request.user.full_name}</strong>: &quot;{request.subject}&quot;
           </p>
+
+          {isLeave && request.start_date && request.end_date && (
+            <div className="rounded-inputs border border-ash bg-paper-mist/40 p-2.5 text-xs text-charcoal">
+              <p>
+                <strong>Duration:</strong> {leaveDuration === null ? "—" : formatLeaveDuration(leaveDuration)}
+              </p>
+              <p className="mt-1 text-steel">
+                {formatDate(request.start_date)} – {formatDate(request.end_date)}
+              </p>
+              <p className="mt-1 text-steel">
+                Start: {request.start_day_part === "FIRST_HALF" ? "First half" : request.start_day_part === "SECOND_HALF" ? "Second half" : "Full day"}
+                {new Date(request.start_date).getTime() !== new Date(request.end_date).getTime() &&
+                  ` · End: ${request.end_day_part === "FIRST_HALF" ? "First half" : request.end_day_part === "SECOND_HALF" ? "Second half" : "Full day"}`}
+              </p>
+            </div>
+          )}
 
           {error && <p className="text-xs text-red-600 font-medium">{error}</p>}
 
